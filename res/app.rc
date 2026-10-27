@@ -1,0 +1,18 @@
+#include <windows.h>
+#include "../src/resource.h"
+
+1 24 "app.manifest"
+
+IDD_RUNTASK DIALOGEX 0, 0, 262, 100
+STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Create new task"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Type the name of a program, folder or document, and Windows will open it for you.", -1, 10, 8, 242, 18
+    LTEXT "&Open:", -1, 10, 34, 26, 10
+    EDITTEXT IDC_RUN_EDIT, 40, 32, 212, 13, ES_AUTOHSCROLL
+    AUTOCHECKBOX "Create this task with &administrative privileges", IDC_RUN_ADMIN, 40, 52, 212, 10
+    DEFPUSHBUTTON "OK", IDOK, 92, 78, 50, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 147, 78, 50, 14
+    PUSHBUTTON "&Browse...", IDC_RUN_BROWSE, 202, 78, 50, 14
+END
