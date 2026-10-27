@@ -10,17 +10,19 @@ void InitGraphics();      // GDI+ for anti-aliased gauges and cards
 void ShutdownGraphics();
 
 COLORREF Mix(COLORREF a, COLORREF b, double t);  // t=0 -> a, t=1 -> b
+COLORREF LoadColor(double percent);              // green at 0%, through amber, to orange at 100%
 
 // A card: rounded, anti-aliased, filled with the card colour and outlined by a 1px border.
 void DrawRoundedPanel(HDC dc, const RECT& rc);
 
 // A 270° arc gauge opening at the bottom right, with the value centred and a caption in the gap.
+// `byLoad` colours the arc green-to-orange by `percent`; otherwise it uses the theme fill (for clocks).
 void DrawArcGauge(HDC dc, const RECT& rc, double percent, const std::wstring& value, const std::wstring& unit,
-                  const std::wstring& caption);
+                  const std::wstring& caption, bool byLoad = true);
 
 // A slim horizontal bar with its label below on the left and value + unit below on the right.
 void DrawMeterBar(HDC dc, const RECT& rc, double percent, const std::wstring& label, const std::wstring& value,
-                  const std::wstring& unit);
+                  const std::wstring& unit, bool byLoad = true);
 int MeterBarHeight();
 
 // A number in `big` followed by a smaller unit sharing its baseline. `align` is DT_LEFT, DT_CENTER or DT_RIGHT.

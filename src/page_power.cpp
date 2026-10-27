@@ -143,15 +143,15 @@ private:
         double top = ClockScale();
         int side = std::min<int>(in.bottom - in.top, S(170));
         RECT gauge{in.left, in.top, in.left + side, in.top + side};
-        DrawArcGauge(dc, gauge, st.cpuMHz / top * 100.0, st.cpuMHz > 0 ? Ghz(st.cpuMHz) : L"—", L"GHz", L"Effective");
+        DrawArcGauge(dc, gauge, st.cpuMHz / top * 100.0, st.cpuMHz > 0 ? Ghz(st.cpuMHz) : L"—", L"GHz", L"Effective", false);
 
         RECT bars{gauge.right + S(24), in.top, std::min<LONG>(in.right, gauge.right + S(24) + S(220)), in.bottom};
         RECT b{bars.left, bars.top + S(4), bars.right, bars.top + S(4) + MeterBarHeight()};
-        DrawMeterBar(dc, b, cpu.baseMHz / top * 100.0, L"Base speed", cpu.baseMHz ? Ghz(cpu.baseMHz) : L"—", L"GHz");
+        DrawMeterBar(dc, b, cpu.baseMHz / top * 100.0, L"Base speed", cpu.baseMHz ? Ghz(cpu.baseMHz) : L"—", L"GHz", false);
         OffsetRect(&b, 0, MeterBarHeight() + S(10));
         // Performance is a percentage of base speed, so the bar spans 0-200%.
         std::wstring perf = st.cpuPerformance > 0 ? std::to_wstring(static_cast<int>(std::lround(st.cpuPerformance))) : L"—";
-        DrawMeterBar(dc, b, st.cpuPerformance / 2.0, L"Performance", perf, L"% of base");
+        DrawMeterBar(dc, b, st.cpuPerformance / 2.0, L"Performance", perf, L"% of base", false);
 
         RECT graph{bars.right + S(24), in.top - S(4), in.right, in.bottom};
         if (graph.right - graph.left < S(120)) return;
@@ -177,7 +177,7 @@ private:
             RECT b{in.left + c * (colW + gapX), in.top + r * rowH, in.left + c * (colW + gapX) + colW,
                    in.top + r * rowH + MeterBarHeight()};
             if (b.bottom > in.bottom + S(4)) continue;
-            DrawMeterBar(dc, b, st.coreMHz[i] / top * 100.0, L"Core " + std::to_wstring(i), Ghz(st.coreMHz[i]), L"GHz");
+            DrawMeterBar(dc, b, st.coreMHz[i] / top * 100.0, L"Core " + std::to_wstring(i), Ghz(st.coreMHz[i]), L"GHz", false);
         }
     }
 

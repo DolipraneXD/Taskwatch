@@ -211,7 +211,7 @@ void PerformancePage::DrawSidebarItem(const DRAWITEMSTRUCT* di) {
     DrawTextW(dc, v.value.c_str(), -1, &value, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     SelectObject(dc, old);
     RECT meter{rc.left + pad, rc.bottom - S(12), rc.right - pad, rc.bottom - S(8)};
-    DrawTrack(dc, meter, v.pct, selected ? p.accent : p.fill);
+    DrawTrack(dc, meter, v.pct, LoadColor(v.pct));
 }
 
 void PerformancePage::DrawDetail(HDC dc, const RECT& client) {

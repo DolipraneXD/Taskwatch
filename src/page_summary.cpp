@@ -160,7 +160,7 @@ void SummaryPage::DrawCpu(HDC dc, RECT r) {
     RECT b{bars.left, bars.top, bars.right, bars.top + MeterBarHeight()};
     DrawMeterBar(dc, b, cpuTemp, L"Temperature", cpuTemp > 0 ? Num(cpuTemp) : L"—", cpuTemp > 0 ? L"°" : L"");
     OffsetRect(&b, 0, step);
-    DrawMeterBar(dc, b, st.cpuMHz / maxMHz * 100.0, L"Clock", st.cpuMHz > 0 ? Num(st.cpuMHz) : L"—", L"MHz");
+    DrawMeterBar(dc, b, st.cpuMHz / maxMHz * 100.0, L"Clock", st.cpuMHz > 0 ? Num(st.cpuMHz) : L"—", L"MHz", false);
     OffsetRect(&b, 0, step);
     if (b.bottom <= bars.bottom + S(4)) DrawMeterBar(dc, b, st.kernel, L"Kernel", Num(st.kernel), L"%");
 
@@ -271,7 +271,7 @@ void SummaryPage::DrawStorage(HDC dc, RECT r) {
         RECT letter{in.left, y, in.left + S(48), y + rowH};
         Text(dc, letter, v.root, p.muted, DT_LEFT | DT_VCENTER, g_fontLarge);
         RECT bar{letter.right, y + S(6), in.right, y + rowH - S(6)};
-        DrawTrack(dc, bar, v.used / v.total * 100.0, p.fill);
+        DrawTrack(dc, bar, v.used / v.total * 100.0, LoadColor(v.used / v.total * 100.0));
         std::wstring label = FormatBytes(v.used, false) + L" / " + FormatBytes(v.total, false);
         Text(dc, Inset(bar, S(10), 0), label, IsDarkTheme() ? RGB(255, 255, 255) : p.text, DT_RIGHT | DT_VCENTER,
              g_fontSmall);

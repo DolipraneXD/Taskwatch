@@ -87,6 +87,13 @@ void LoadVisualFonts() {
     g_fontIcons = make(17, FW_NORMAL, fluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets");
 }
 
+COLORREF LoadColor(double percent) {
+    // Going through amber keeps the middle bright; a straight green-orange mix turns olive.
+    const COLORREF green = RGB(72, 199, 116), amber = RGB(236, 196, 64), orange = RGB(255, 128, 32);
+    double t = std::clamp(percent, 0.0, 100.0) / 100.0;
+    return t < 0.5 ? Mix(green, amber, t * 2) : Mix(amber, orange, (t - 0.5) * 2);
+}
+
 void DrawRoundedPanel(HDC dc, const RECT& rc) {
     Gdiplus::Graphics g(dc);
     g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
@@ -99,7 +106,7 @@ void DrawRoundedPanel(HDC dc, const RECT& rc) {
 }
 
 void DrawArcGauge(HDC dc, const RECT& rc, double percent, const std::wstring& value, const std::wstring& unit,
-                  const std::wstring& caption) {
+                  const std::wstring& caption, bool byLoad) {
     const Palette& p = Pal();
     int side = std::min<int>(rc.right - rc.left, rc.bottom - rc.top);
     if (side < S(40)) return;
@@ -115,7 +122,7 @@ void DrawArcGauge(HDC dc, const RECT& rc, double percent, const std::wstring& va
         g.DrawArc(&track, box, 135.0f, 270.0f);
         float sweep = static_cast<float>(270.0 * std::clamp(percent, 0.0, 100.0) / 100.0);
         if (sweep > 0.5f) {
-            Gdiplus::Pen fill(ToColor(p.fill), thick);
+            Gdiplus::Pen fill(ToColor(byLoad ? LoadColor(percent) : p.fill), thick);
             g.DrawArc(&fill, box, 135.0f, sweep);
         }
     }
@@ -149,10 +156,10 @@ void DrawTrack(HDC dc, const RECT& rc, double percent, COLORREF fill) {
 int MeterBarHeight() { return S(46); }
 
 void DrawMeterBar(HDC dc, const RECT& rc, double percent, const std::wstring& label, const std::wstring& value,
-                  const std::wstring& unit) {
+                  const std::wstring& unit, bool byLoad) {
     const Palette& p = Pal();
     RECT bar{rc.left, rc.top + S(4), rc.right, rc.top + S(14)};
-    DrawTrack(dc, bar, percent, p.fill);
+    DrawTrack(dc, bar, percent, byLoad ? LoadColor(percent) : p.fill);
     RECT text{rc.left, bar.bottom + S(4), rc.right, rc.bottom};
     SetBkMode(dc, TRANSPARENT);
     HGDIOBJ old = SelectObject(dc, g_fontUnit);
