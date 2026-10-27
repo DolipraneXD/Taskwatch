@@ -66,6 +66,10 @@ void SelectIndex(HWND lv, int index);
 int SelectedIndex(HWND lv);
 POINT ContextMenuPoint(HWND lv, LPARAM lp);
 std::wstring WindowText(HWND h);
+// Shows `wnd` and runs a modal loop (owner disabled, Tab/Esc handled) until it is destroyed.
+void RunModal(HWND wnd, HWND owner);
+// A file in %LOCALAPPDATA%\Taskwatch, creating the folder if needed.
+std::wstring AppDataFile(const wchar_t* name);
 
 struct Settings {
     UINT intervalMs = 1000;
@@ -127,6 +131,7 @@ Page* MakeRecorderPage();
 Page* MakeConnectionsPage();
 Page* MakeBenchPage();
 Page* MakeSensorsPage();
+Page* MakeAlertsPage();
 
 // Folds the latest sample into the Sensors page's min/max/average; called after every sampler tick.
 void UpdateSensorStats();

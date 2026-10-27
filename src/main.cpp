@@ -9,6 +9,7 @@
 #include <cwchar>
 #include <memory>
 
+#include "alerts.h"
 #include "chrome.h"
 #include "graphs.h"
 #include "hwinfo.h"
@@ -17,6 +18,7 @@
 #include "skins.h"
 #include "video.h"
 #include "theme.h"
+#include "trust.h"
 #include "visuals.h"
 
 namespace tw {
@@ -124,6 +126,7 @@ void Tick() {
     TrayUpdate();
     PopoutTick();
     CheckTemperatureAlerts();
+    CheckAlertRules();
 }
 
 int HeaderHeight() { return S(48); }
@@ -444,8 +447,9 @@ void OnCommand(UINT id) {
             break;
         case CmdAbout:
             InfoBox(g_main,
-                    L"Taskwatch 1.3\n\nAn offline task manager for Windows.\n\nIt never opens a network connection: "
-                    L"no update checks, no telemetry, no license server. The Connections page only reads Windows' "
+                    L"Taskwatch 1.4\n\nAn offline task manager for Windows.\n\nIt never opens a network connection: "
+                    L"no update checks, no telemetry, no license server. Signature checks use only the "
+                    L"certificates already on this PC. The Connections page only reads Windows' "
                     L"own connection table. Settings are stored only in HKEY_CURRENT_USER\\Software\\Taskwatch.");
             break;
     }
@@ -478,7 +482,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 {MakePowerPage(), 0xE945, true},        {MakeTempsPage(), 0xE9CA, false},
                 {MakeSensorsPage(), 0xE957, false},     {MakeBenchPage(), 0xE916, false},
                 {MakeRecorderPage(), 0xE709, false},
-                {MakeConnectionsPage(), 0xE774, false},
+                {MakeConnectionsPage(), 0xE774, false}, {MakeAlertsPage(), 0xEA8F, false},
             };
             std::vector<NavItem> nav;
             for (const Entry& e : entries) {
@@ -553,6 +557,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             StopVideoRecording();  // finish the file so it stays playable
             TrayRemove();
             g_sampler.Shutdown();
+            TrustShutdown();
             PostQuitMessage(0);
             return 0;
     }

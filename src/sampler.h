@@ -132,4 +132,7 @@ DWORD SetPriorityPid(DWORD pid, ULONGLONG created, DWORD priorityClass);
 DWORD SetEfficiencyPid(DWORD pid, ULONGLONG created, bool enable);
 bool IsCriticalProcess(DWORD pid, const std::wstring& name);
 
+// A window with everything about one process: parent, command line, file details and its signature.
+void ShowProcessDetails(HWND owner, const ProcInfo& p);
+
 }  // namespace tw

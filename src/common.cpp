@@ -268,6 +268,36 @@ std::wstring WindowText(HWND h) {
     return s;
 }
 
+void RunModal(HWND wnd, HWND owner) {
+    EnableWindow(owner, FALSE);
+    ShowWindow(wnd, SW_SHOW);
+    MSG m;
+    while (IsWindow(wnd)) {
+        if (GetMessageW(&m, nullptr, 0, 0) <= 0) {
+            PostQuitMessage(static_cast<int>(m.wParam));  // the app is exiting; let the main loop see it too
+            break;
+        }
+        if (IsDialogMessageW(wnd, &m)) continue;
+        TranslateMessage(&m);
+        DispatchMessageW(&m);
+    }
+    EnableWindow(owner, TRUE);
+    SetActiveWindow(owner);
+}
+
+std::wstring AppDataFile(const wchar_t* name) {
+    PWSTR base = nullptr;
+    std::wstring path;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &base))) {
+        path = std::wstring(base) + L"\\Taskwatch";
+        CreateDirectoryW(path.c_str(), nullptr);
+        path += L"\\";
+        path += name;
+    }
+    CoTaskMemFree(base);
+    return path;
+}
+
 // ---------- Settings (HKCU\Software\Taskwatch) ----------
 
 namespace {

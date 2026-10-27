@@ -1,5 +1,7 @@
 #include "sampler.h"
 
+#include "theme.h"
+#include "trust.h"
 #include "visuals.h"
 
 #include <windowsx.h>
@@ -10,17 +12,27 @@
 namespace tw {
 namespace {
 
-enum Col { CName, CPid, CUser, CCpu, CGpu, CMemory, CIo, CDown, CUp, CThreads, CHandles, CPriority, CPath, CCount };
+enum Col { CName, CPid, CUser, CTrust, CCpu, CGpu, CMemory, CIo, CDown, CUp, CThreads, CHandles, CPriority, CPath, CCount };
 const ColumnDef kCols[CCount] = {
     {L"Name", 220, LVCFMT_LEFT},     {L"PID", 64, LVCFMT_RIGHT},      {L"User", 110, LVCFMT_LEFT},
+    {L"Signed by", 170, LVCFMT_LEFT},
     {L"CPU", 64, LVCFMT_RIGHT},      {L"GPU", 64, LVCFMT_RIGHT},      {L"Memory", 90, LVCFMT_RIGHT},
     {L"Disk/IO", 90, LVCFMT_RIGHT},  {L"Download", 90, LVCFMT_RIGHT}, {L"Upload", 90, LVCFMT_RIGHT},
     {L"Threads", 64, LVCFMT_RIGHT},  {L"Handles", 70, LVCFMT_RIGHT},  {L"Priority", 120, LVCFMT_LEFT},
     {L"Path", 360, LVCFMT_LEFT},
 };
 
-enum : int { IdList = 10, IdFilter, IdEnd, IdTree };
-enum : UINT { CmdEnd = 100, CmdEndTree, CmdEfficiency, CmdOpenLocation, CmdProperties, CmdCopy, CmdPriorityBase = 200 };
+enum : int { IdList = 10, IdFilter, IdEnd, IdTree, IdDetails };
+enum : UINT {
+    CmdEnd = 100,
+    CmdEndTree,
+    CmdEfficiency,
+    CmdOpenLocation,
+    CmdProperties,
+    CmdCopy,
+    CmdDetails,
+    CmdPriorityBase = 200
+};
 
 struct PriorityDef {
     DWORD cls;
@@ -80,7 +92,9 @@ private:
     void EndOne(ProcInfo p);
     void EndTree(ProcInfo root);
 
-    HWND list_ = nullptr, filter_ = nullptr, endBtn_ = nullptr, tree_ = nullptr;
+    void ShowDetails();
+
+    HWND list_ = nullptr, filter_ = nullptr, endBtn_ = nullptr, tree_ = nullptr, detailsBtn_ = nullptr;
     std::vector<Row> rows_;
     DWORD selPid_ = 0;
     bool updating_ = false;
@@ -91,11 +105,13 @@ private:
 void ProcessesPage::OnCreate() {
     filter_ = CreateFilterBox(hwnd_, IdFilter, L"Filter by name, PID or user  (Ctrl+F)");
     tree_ = CreateCheckbox(hwnd_, IdTree, L"Process tree");
+    detailsBtn_ = CreateButton(hwnd_, IdDetails, L"Details");
     endBtn_ = CreateButton(hwnd_, IdEnd, L"End task");
     list_ = CreateListView(hwnd_, IdList, kCols, CCount);
     ListView_SetImageList(list_, ProcessImageList(), LVSIL_SMALL);
     Button_SetCheck(tree_, g_settings.treeView ? BST_CHECKED : BST_UNCHECKED);
     EnableWindow(endBtn_, FALSE);
+    EnableWindow(detailsBtn_, FALSE);
     SetSortArrow(list_, sortCol_, sortAsc_, CCount);
 }
 
@@ -103,6 +119,7 @@ void ProcessesPage::OnLayout(int w, int h) {
     int bar = S(28), gap = S(6);
     MoveWindow(filter_, 0, 0, std::min(S(320), w / 2), bar, TRUE);
     MoveWindow(tree_, std::min(S(320), w / 2) + S(12), 0, S(120), bar, TRUE);
+    MoveWindow(detailsBtn_, w - S(110) - gap - S(90), 0, S(90), bar, TRUE);
     MoveWindow(endBtn_, w - S(110), 0, S(110), bar, TRUE);
     MoveWindow(list_, 0, bar + gap, w, std::max(0, h - bar - gap), TRUE);
 }
@@ -113,6 +130,12 @@ bool ProcessesPage::Less(const ProcInfo& a, const ProcInfo& b) const {
         case CName: c = lstrcmpiW(a.name.c_str(), b.name.c_str()); break;
         case CPid: c = Cmp(a.pid, b.pid); break;
         case CUser: c = lstrcmpiW(a.user.c_str(), b.user.c_str()); break;
+        case CTrust: {
+            TrustInfo ta = FileTrust(a.path), tb = FileTrust(b.path);
+            c = Cmp(TrustRank(ta.state), TrustRank(tb.state));
+            if (c == 0) c = -lstrcmpiW(ta.signer.c_str(), tb.signer.c_str());
+            break;
+        }
         case CCpu: c = Cmp(a.cpu, b.cpu); break;
         case CGpu: c = Cmp(a.gpu, b.gpu); break;
         case CMemory: c = Cmp(a.memory, b.memory); break;
@@ -137,8 +160,9 @@ void ProcessesPage::Rebuild() {
     if (!filter.empty() || !g_settings.treeView) {
         std::vector<const ProcInfo*> v;
         for (const auto& p : all)
+            // The signature label counts too, so "unsigned" or a publisher name finds those processes.
             if (filter.empty() || Contains(Lower(p.name), filter) || Contains(std::to_wstring(p.pid), filter) ||
-                Contains(Lower(p.user), filter))
+                Contains(Lower(p.user), filter) || Contains(Lower(TrustLabel(FileTrust(p.path))), filter))
                 v.push_back(&p);
         std::stable_sort(v.begin(), v.end(), less);
         for (const ProcInfo* p : v) rows_.push_back({*p, 0});
@@ -175,6 +199,11 @@ void ProcessesPage::Rebuild() {
     if (sel < 0) selPid_ = 0;
     updating_ = false;
     EnableWindow(endBtn_, selPid_ != 0);
+    EnableWindow(detailsBtn_, selPid_ != 0);
+}
+
+void ProcessesPage::ShowDetails() {
+    if (const Row* r = Selected()) ShowProcessDetails(g_main, ProcInfo(r->p));
 }
 
 const Row* ProcessesPage::Selected() const {
@@ -189,6 +218,8 @@ LRESULT ProcessesPage::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_COMMAND:
             if (LOWORD(wp) == IdEnd && HIWORD(wp) == BN_CLICKED) {
                 if (const Row* r = Selected()) EndOne(r->p);
+            } else if (LOWORD(wp) == IdDetails && HIWORD(wp) == BN_CLICKED) {
+                ShowDetails();
             } else if (LOWORD(wp) == IdTree && HIWORD(wp) == BN_CLICKED) {
                 g_settings.treeView = Button_GetCheck(tree_) == BST_CHECKED;
                 ApplySettings();
@@ -219,6 +250,7 @@ LRESULT ProcessesPage::OnNotify(NMHDR* nm) {
                 case CName: s = std::wstring(static_cast<size_t>(r.depth) * 4, L' ') + p.name; break;
                 case CPid: s = std::to_wstring(p.pid); break;
                 case CUser: s = p.user; break;
+                case CTrust: s = TrustLabel(FileTrust(p.path)); break;
                 case CCpu:
                     if (p.accessible) {
                         swprintf(buf, 64, L"%.1f %%", p.cpu);
@@ -260,8 +292,27 @@ LRESULT ProcessesPage::OnNotify(NMHDR* nm) {
                 int sel = SelectedIndex(list_);
                 selPid_ = (sel >= 0 && sel < static_cast<int>(rows_.size())) ? rows_[sel].p.pid : 0;
                 EnableWindow(endBtn_, selPid_ != 0);
+                EnableWindow(detailsBtn_, selPid_ != 0);
             }
             break;
+        case NM_DBLCLK:
+        case NM_RETURN: ShowDetails(); break;
+        case NM_CUSTOMDRAW: {
+            // Colours the "Signed by" cell: green when verified, amber when unsigned, red when it doesn't check out.
+            auto* cd = reinterpret_cast<NMLVCUSTOMDRAW*>(nm);
+            switch (cd->nmcd.dwDrawStage) {
+                case CDDS_PREPAINT: return CDRF_NOTIFYITEMDRAW;
+                case CDDS_ITEMPREPAINT: return CDRF_NOTIFYSUBITEMDRAW;
+                case CDDS_ITEMPREPAINT | CDDS_SUBITEM: {
+                    size_t i = cd->nmcd.dwItemSpec;
+                    COLORREF c = CLR_INVALID;
+                    if (cd->iSubItem == CTrust && i < rows_.size()) c = TrustColor(FileTrust(rows_[i].p.path).state);
+                    cd->clrText = c != CLR_INVALID ? c : Pal().text;
+                    return CDRF_DODEFAULT;
+                }
+            }
+            break;
+        }
         case LVN_KEYDOWN:
             if (reinterpret_cast<NMLVKEYDOWN*>(nm)->wVKey == VK_DELETE)
                 if (const Row* r = Selected()) EndOne(r->p);
@@ -289,6 +340,9 @@ void ProcessesPage::ShowMenu(LPARAM lp) {
     if (!r) return;
     const ProcInfo& p = r->p;
     HMENU menu = CreatePopupMenu();
+    AppendMenuW(menu, MF_STRING, CmdDetails, L"Details\tEnter");
+    SetMenuDefaultItem(menu, CmdDetails, FALSE);
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, CmdEnd, L"End task\tDel");
     AppendMenuW(menu, MF_STRING, CmdEndTree, L"End process tree");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -314,6 +368,10 @@ void ProcessesPage::Execute(UINT cmd) {
     const Row* r = Selected();
     if (!r) return;
     const ProcInfo p = r->p;
+    if (cmd == CmdDetails) {
+        ShowProcessDetails(g_main, p);
+        return;
+    }
     if (cmd == CmdEnd) {
         EndOne(p);
     } else if (cmd == CmdEndTree) {
