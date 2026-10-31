@@ -132,6 +132,7 @@ Page* MakeConnectionsPage();
 Page* MakeBenchPage();
 Page* MakeSensorsPage();
 Page* MakeAlertsPage();
+Page* MakeEventsPage();
 
 // Folds the latest sample into the Sensors page's min/max/average; called after every sampler tick.
 void UpdateSensorStats();

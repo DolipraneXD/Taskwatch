@@ -87,7 +87,9 @@ void ThemeOne(HWND h) {
         else
             SetWindowTheme(h, g_dark ? L"DarkMode_Explorer" : nullptr, nullptr);
     } else if (lstrcmpiW(cls, WC_EDITW) == 0 || lstrcmpiW(cls, WC_COMBOBOXW) == 0) {
-        dark = L"DarkMode_CFD";
+        // Multi-line edits have scroll bars, which only DarkMode_Explorer draws dark.
+        bool multiline = lstrcmpiW(cls, WC_EDITW) == 0 && (GetWindowLongW(h, GWL_STYLE) & ES_MULTILINE);
+        dark = multiline ? L"DarkMode_Explorer" : L"DarkMode_CFD";
         SetWindowTheme(h, g_dark ? dark : nullptr, nullptr);
     } else if (lstrcmpiW(cls, WC_LISTBOXW) == 0) {
         SetWindowTheme(h, g_dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);

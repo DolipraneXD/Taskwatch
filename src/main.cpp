@@ -483,6 +483,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 {MakeSensorsPage(), 0xE957, false},     {MakeBenchPage(), 0xE916, false},
                 {MakeRecorderPage(), 0xE709, false},
                 {MakeConnectionsPage(), 0xE774, false}, {MakeAlertsPage(), 0xEA8F, false},
+                {MakeEventsPage(), 0xE7BA, false},
             };
             std::vector<NavItem> nav;
             for (const Entry& e : entries) {
