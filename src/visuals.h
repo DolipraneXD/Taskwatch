@@ -17,12 +17,13 @@ void DrawRoundedPanel(HDC dc, const RECT& rc);
 
 // A 270° arc gauge opening at the bottom right, with the value centred and a caption in the gap.
 // `byLoad` colours the arc green-to-orange by `percent`; otherwise it uses the theme fill (for clocks).
+// A `color` other than CLR_INVALID overrides both (meter bars take the same two options).
 void DrawArcGauge(HDC dc, const RECT& rc, double percent, const std::wstring& value, const std::wstring& unit,
-                  const std::wstring& caption, bool byLoad = true);
+                  const std::wstring& caption, bool byLoad = true, COLORREF color = CLR_INVALID);
 
 // A slim horizontal bar with its label below on the left and value + unit below on the right.
 void DrawMeterBar(HDC dc, const RECT& rc, double percent, const std::wstring& label, const std::wstring& value,
-                  const std::wstring& unit, bool byLoad = true);
+                  const std::wstring& unit, bool byLoad = true, COLORREF color = CLR_INVALID);
 int MeterBarHeight();
 
 // A number in `big` followed by a smaller unit sharing its baseline. `align` is DT_LEFT, DT_CENTER or DT_RIGHT.

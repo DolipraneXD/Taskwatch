@@ -164,17 +164,23 @@ void Fire(AlertRule& r, double value, const std::wstring& who) {
     std::wstring detail = (who.empty() ? L"" : who + L": ") + MetricName(r.metric) + L" was " + Number(value) + L" " +
                           MetricUnit(r.metric) + L" (limit " + Number(r.threshold) + L" " + MetricUnit(r.metric) +
                           L" for " + Duration(r.seconds) + L")";
-    FILETIME now;
-    GetSystemTimeAsFileTime(&now);
-    r.lastFiredTime = ToU64(now);
-    g_history.push_back({r.lastFiredTime, rule, detail});
-    if (g_history.size() > kHistoryMax) g_history.erase(g_history.begin());
-    std::ofstream o(std::filesystem::path(AppDataFile(L"alert-history.tsv")), std::ios::binary | std::ios::app);
-    o << ToUtf8(std::to_wstring(r.lastFiredTime) + L"\t" + Clean(rule) + L"\t" + Clean(detail)) << "\n";
-    TrayNotify(L"Taskwatch alert", detail);
+    r.lastFiredTime = LogAlert(rule, L"Taskwatch alert", detail);
 }
 
 }  // namespace
+
+ULONGLONG LogAlert(const std::wstring& rule, const std::wstring& title, const std::wstring& detail) {
+    Load();
+    FILETIME now;
+    GetSystemTimeAsFileTime(&now);
+    ULONGLONG t = ToU64(now);
+    g_history.push_back({t, rule, detail});
+    if (g_history.size() > kHistoryMax) g_history.erase(g_history.begin());
+    std::ofstream o(std::filesystem::path(AppDataFile(L"alert-history.tsv")), std::ios::binary | std::ios::app);
+    o << ToUtf8(std::to_wstring(t) + L"\t" + Clean(rule) + L"\t" + Clean(detail)) << "\n";
+    TrayNotify(title, detail);
+    return t;
+}
 
 const wchar_t* MetricName(AlertMetric m) { return kMetrics[static_cast<size_t>(m)].name; }
 const wchar_t* MetricUnit(AlertMetric m) { return kMetrics[static_cast<size_t>(m)].unit; }

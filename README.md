@@ -17,6 +17,10 @@ skins, video recording of the window, and per-app download/upload speed via Wind
 - **Crashes & events:** app crashes and hangs, blue screens, unexpected shutdowns, service crashes,
   display driver resets, hardware (WHEA) and disk errors, read from Windows' own event logs, with
   the full Windows text for each and a "Save report" text file to share when asking for help.
+- **Battery (laptops):** charge, power draw, time left or time to full, battery health and wear
+  (full-charge vs design capacity), cycle count, a charge history (1 hour, 24 hours, 7 days),
+  low-battery and "unplug at 80 %" notifications, and Windows' own battery report. The page only
+  appears on PCs with a battery; start Taskwatch with `--simulate-battery` to try it on a desktop.
 
 Taskwatch never opens network connections and installs no drivers. Signature checks use only
 the certificates already on the PC (no revocation lookups).

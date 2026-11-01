@@ -345,6 +345,10 @@ void Settings::Load() {
     popoutOpacity = std::clamp(static_cast<int>(ReadDword(L"PopoutOpacity", 100)), 30, 100);
     tempAlerts = ReadDword(L"TempAlerts", 1) != 0;
     skin = ReadString(L"Skin");
+    batteryLowAlert = ReadDword(L"BatteryLowAlert", 1) != 0;
+    batteryFullAlert = ReadDword(L"BatteryFullAlert", 0) != 0;
+    batteryLowPercent = std::clamp(static_cast<int>(ReadDword(L"BatteryLowPercent", 20)), 5, 50);
+    batteryFullPercent = std::clamp(static_cast<int>(ReadDword(L"BatteryFullPercent", 80)), 50, 100);
 }
 
 void Settings::Save() const {
@@ -362,6 +366,10 @@ void Settings::Save() const {
     WriteDword(L"PopoutOpacity", static_cast<DWORD>(popoutOpacity));
     WriteDword(L"TempAlerts", tempAlerts);
     WriteString(L"Skin", skin);
+    WriteDword(L"BatteryLowAlert", batteryLowAlert);
+    WriteDword(L"BatteryFullAlert", batteryFullAlert);
+    WriteDword(L"BatteryLowPercent", static_cast<DWORD>(batteryLowPercent));
+    WriteDword(L"BatteryFullPercent", static_cast<DWORD>(batteryFullPercent));
 }
 
 // ---------- Page container ----------

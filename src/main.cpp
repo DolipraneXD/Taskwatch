@@ -10,6 +10,7 @@
 #include <memory>
 
 #include "alerts.h"
+#include "battery.h"
 #include "chrome.h"
 #include "graphs.h"
 #include "hwinfo.h"
@@ -109,6 +110,16 @@ void UpdateStatus() {
     if (!g_ipv4.empty()) parts.push_back(L"IP " + g_ipv4);
     parts.push_back(L"Sample " + std::to_wstring(g_samples));
     parts.push_back(IsElevated() ? L"Administrator" : L"Standard user");
+    if (HasBattery()) {
+        const BatteryState& b = CurrentBattery();
+        std::wstring bat = L"Battery " + std::to_wstring(b.percent) + L" %";
+        if (b.charging)
+            bat += L", charging";
+        else if (!b.onAc && b.secondsLeft >= 0)
+            bat += L", " + std::to_wstring(b.secondsLeft / 3600) + L":" + (b.secondsLeft / 60 % 60 < 10 ? L"0" : L"") +
+                   std::to_wstring(b.secondsLeft / 60 % 60) + L" left";
+        parts.push_back(bat);
+    }
     parts.push_back(L"No network access");
     ULONGLONG s = st.uptimeMs / 1000;
     wchar_t lcd[32];
@@ -121,6 +132,7 @@ void Tick() {
     ++g_samples;
     RecordFrame();
     UpdateSensorStats();
+    UpdateBattery();
     if (g_current >= 0 && IsWindowVisible(g_main) && !IsIconic(g_main)) g_pages[g_current]->OnTick();
     UpdateStatus();
     TrayUpdate();
@@ -486,7 +498,10 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 {MakeEventsPage(), 0xE7BA, false},
             };
             std::vector<NavItem> nav;
-            for (const Entry& e : entries) {
+            std::vector<Entry> all(std::begin(entries), std::end(entries));
+            // Battery comes last so the other pages keep their numbers (the default page setting uses them).
+            if (HasBattery()) all.push_back({MakeBatteryPage(), 0xE83F, false});
+            for (const Entry& e : all) {
                 g_pages.emplace_back(e.page);
                 std::wstring title = e.page->Title();
                 size_t amp = title.find(L"&&");
@@ -645,6 +660,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     INITCOMMONCONTROLSEX icc{sizeof(icc), ICC_LISTVIEW_CLASSES | ICC_TAB_CLASSES | ICC_BAR_CLASSES | ICC_STANDARD_CLASSES};
     InitCommonControlsEx(&icc);
+    if (wcsstr(GetCommandLineW(), L"--simulate-battery")) SimulateBattery();  // for testing on PCs without one
     InitGraphics();
     CreateFonts();
     LoadVisualFonts();

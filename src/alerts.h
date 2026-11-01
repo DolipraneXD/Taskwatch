@@ -36,6 +36,10 @@ void SaveAlertRules();
 const std::vector<AlertEvent>& AlertHistory();
 void ClearAlertHistory();
 
+// Adds an entry to the alert history and shows it as a tray notification; returns its time (FILETIME).
+// Used by the rules here and by other built-in alerts such as the battery ones.
+ULONGLONG LogAlert(const std::wstring& rule, const std::wstring& title, const std::wstring& detail);
+
 // Evaluates every enabled rule against the latest sample; called after each sampler tick.
 void CheckAlertRules();
 

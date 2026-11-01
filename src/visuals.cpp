@@ -106,7 +106,7 @@ void DrawRoundedPanel(HDC dc, const RECT& rc) {
 }
 
 void DrawArcGauge(HDC dc, const RECT& rc, double percent, const std::wstring& value, const std::wstring& unit,
-                  const std::wstring& caption, bool byLoad) {
+                  const std::wstring& caption, bool byLoad, COLORREF color) {
     const Palette& p = Pal();
     int side = std::min<int>(rc.right - rc.left, rc.bottom - rc.top);
     if (side < S(40)) return;
@@ -122,7 +122,7 @@ void DrawArcGauge(HDC dc, const RECT& rc, double percent, const std::wstring& va
         g.DrawArc(&track, box, 135.0f, 270.0f);
         float sweep = static_cast<float>(270.0 * std::clamp(percent, 0.0, 100.0) / 100.0);
         if (sweep > 0.5f) {
-            Gdiplus::Pen fill(ToColor(byLoad ? LoadColor(percent) : p.fill), thick);
+            Gdiplus::Pen fill(ToColor(color != CLR_INVALID ? color : byLoad ? LoadColor(percent) : p.fill), thick);
             g.DrawArc(&fill, box, 135.0f, sweep);
         }
     }
@@ -156,10 +156,10 @@ void DrawTrack(HDC dc, const RECT& rc, double percent, COLORREF fill) {
 int MeterBarHeight() { return S(46); }
 
 void DrawMeterBar(HDC dc, const RECT& rc, double percent, const std::wstring& label, const std::wstring& value,
-                  const std::wstring& unit, bool byLoad) {
+                  const std::wstring& unit, bool byLoad, COLORREF color) {
     const Palette& p = Pal();
     RECT bar{rc.left, rc.top + S(4), rc.right, rc.top + S(14)};
-    DrawTrack(dc, bar, percent, byLoad ? LoadColor(percent) : p.fill);
+    DrawTrack(dc, bar, percent, color != CLR_INVALID ? color : byLoad ? LoadColor(percent) : p.fill);
     RECT text{rc.left, bar.bottom + S(4), rc.right, rc.bottom};
     SetBkMode(dc, TRANSPARENT);
     HGDIOBJ old = SelectObject(dc, g_fontUnit);

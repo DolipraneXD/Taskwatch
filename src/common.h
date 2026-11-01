@@ -85,6 +85,8 @@ struct Settings {
     int popoutOpacity = 100;
     bool tempAlerts = true;
     std::wstring skin;  // skin file name without extension; empty for the built-in look
+    bool batteryLowAlert = true, batteryFullAlert = false;
+    int batteryLowPercent = 20, batteryFullPercent = 80;
     void Load();
     void Save() const;
 };
@@ -133,6 +135,7 @@ Page* MakeBenchPage();
 Page* MakeSensorsPage();
 Page* MakeAlertsPage();
 Page* MakeEventsPage();
+Page* MakeBatteryPage();
 
 // Folds the latest sample into the Sensors page's min/max/average; called after every sampler tick.
 void UpdateSensorStats();
