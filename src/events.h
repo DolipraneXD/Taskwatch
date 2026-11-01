@@ -13,6 +13,9 @@ struct SystemEvent {
     std::wstring source;   // the app, service, driver or component involved
     std::wstring summary;  // one line for the list
     std::wstring message;  // Windows' full text for the event
+    std::wstring meaning;  // what it means in plain words, and what usually helps
+    std::wstring module;   // app crashes: the file the crash happened in
+    unsigned long code = 0;  // app crashes: exception code; blue screens: bug check code
     std::wstring provider;
     DWORD id = 0;
 };

@@ -28,9 +28,10 @@ struct Range {
 const Range kRanges[] = {{1, L"Last 24 hours"}, {7, L"Last 7 days"}, {30, L"Last 30 days"}, {90, L"Last 90 days"},
                          {0, L"Everything in the logs"}};
 
-enum Col { CTime, CType, CSource, CDetails, CCount };
+enum Col { CTime, CType, CSource, CDetails, CMeaning, CCount };
 const ColumnDef kCols[CCount] = {
-    {L"Time", 160, LVCFMT_LEFT}, {L"Type", 160, LVCFMT_LEFT}, {L"Source", 220, LVCFMT_LEFT}, {L"Details", 560, LVCFMT_LEFT}};
+    {L"Time", 160, LVCFMT_LEFT}, {L"Type", 160, LVCFMT_LEFT}, {L"Source", 200, LVCFMT_LEFT}, {L"Details", 400, LVCFMT_LEFT},
+    {L"What it means", 500, LVCFMT_LEFT}};
 
 struct ReadResult {
     unsigned generation;
@@ -105,6 +106,7 @@ void EventsPage::OnCreate() {
     refresh_ = CreateButton(hwnd_, IdRefresh, L"Refresh");
     report_ = CreateButton(hwnd_, IdReport, L"Save report...");
     list_ = CreateListView(hwnd_, IdList, kCols, CCount);
+    ListView_SetExtendedListViewStyleEx(list_, LVS_EX_INFOTIP, LVS_EX_INFOTIP);  // hover shows the whole explanation
     detail_ = CreateWindowExW(0, WC_EDITW, L"",
                               WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL, 0, 0, 0,
                               0, hwnd_, reinterpret_cast<HMENU>(IdDetail), g_inst, nullptr);
@@ -126,6 +128,14 @@ void EventsPage::OnLayout(int w, int h) {
     int top = chipsArea_.bottom + gap;
     int detailH = std::max(S(110), (h - top) * 3 / 10);
     MoveWindow(list_, 0, top, w, std::max(0, h - top - detailH - gap), TRUE);
+    // "What it means" takes whatever width the other columns leave.
+    RECT lc;
+    GetClientRect(list_, &lc);
+    int used = 0;
+    for (int c = 0; c < CMeaning; ++c) used += ListView_GetColumnWidth(list_, c);
+    // Room for the vertical scroll bar even before rows arrive, so no horizontal one appears.
+    if (!(GetWindowLongW(list_, GWL_STYLE) & WS_VSCROLL)) used += GetSystemMetrics(SM_CXVSCROLL);
+    ListView_SetColumnWidth(list_, CMeaning, std::max(S(260), static_cast<int>(lc.right) - used - 1));
     MoveWindow(detail_, 0, h - detailH, w, detailH, TRUE);
     InvalidateRect(hwnd_, &chipsArea_, FALSE);
 }
@@ -168,7 +178,7 @@ void EventsPage::ShowSelected() {
     if (sel >= 0 && sel < static_cast<int>(view_.size())) {
         const SystemEvent& e = events_[view_[sel]];
         text = EventLocalTime(e.time) + L"  ·  " + EventKindName(e.kind) + L"  ·  " + e.source + L"\r\n" + e.summary +
-               L"\r\n\r\n" + WithCrLf(e.message) + L"\r\n\r\n(" + e.provider + L", event " + std::to_wstring(e.id) + L")";
+               (e.meaning.empty() ? L"" : L"\r\n\r\nWhat it means: " + e.meaning) + L"\r\n\r\n" + WithCrLf(e.message) + L"\r\n\r\n(" + e.provider + L", event " + std::to_wstring(e.id) + L")";
     } else if (!loading_ && events_.empty()) {
         text = error_.empty() ? L"No crashes or problems logged in this range." : error_;
     }
@@ -287,11 +297,18 @@ LRESULT EventsPage::OnNotify(NMHDR* nm) {
                 case CType: s = EventKindName(e.kind); break;
                 case CSource: s = e.source; break;
                 case CDetails: s = e.summary; break;
+                case CMeaning: s = e.meaning; break;
             }
             lstrcpynW(it.pszText, s.c_str(), it.cchTextMax);
             break;
         }
         case LVN_ITEMCHANGED: ShowSelected(); break;
+        case LVN_GETINFOTIPW: {
+            auto* tip = reinterpret_cast<NMLVGETINFOTIPW*>(nm);
+            if (tip->iItem >= 0 && tip->iItem < static_cast<int>(view_.size()))
+                lstrcpynW(tip->pszText, events_[view_[tip->iItem]].meaning.c_str(), tip->cchTextMax);
+            break;
+        }
         case NM_CUSTOMDRAW: {
             auto* cd = reinterpret_cast<NMLVCUSTOMDRAW*>(nm);
             switch (cd->nmcd.dwDrawStage) {
