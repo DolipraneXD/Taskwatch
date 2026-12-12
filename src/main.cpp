@@ -20,6 +20,8 @@
 #include "video.h"
 #include "theme.h"
 #include "trust.h"
+#include "update.h"
+#include "version.h"
 #include "visuals.h"
 
 namespace tw {
@@ -53,6 +55,8 @@ enum : UINT {
     CmdSkinFolder,
     CmdSkinReload,
     CmdVideo,
+    CmdCheckUpdates,
+    CmdAutoUpdate,
     CmdSpeedBase = 40100,
     CmdDefaultPageBase = 40200,
     CmdThemeBase = 40300,
@@ -120,7 +124,9 @@ void UpdateStatus() {
                    std::to_wstring(b.secondsLeft / 60 % 60) + L" left";
         parts.push_back(bat);
     }
-    parts.push_back(L"No network access");
+    if (!PendingUpdateVersion().empty()) parts.push_back(L"Update " + PendingUpdateVersion() + L" available (Help menu)");
+    // Honest about the one exception to "offline": the update check, and only when it is on.
+    parts.push_back(g_settings.autoUpdateCheck ? L"Network: weekly update check only" : L"No network access");
     ULONGLONG s = st.uptimeMs / 1000;
     wchar_t lcd[32];
     swprintf(lcd, 32, L"%llud %02llu:%02llu:%02llu", s / 86400, (s / 3600) % 24, (s / 60) % 60, s % 60);
@@ -138,6 +144,7 @@ void Tick() {
     TrayUpdate();
     PopoutTick();
     CheckTemperatureAlerts();
+    MaybeAutoCheckForUpdates();
     CheckAlertRules();
 }
 
@@ -268,6 +275,7 @@ HMENU BuildMenu() {
     AppendMenuW(options, MF_STRING, CmdTrayIcon, L"Show icon in &notification area");
     AppendMenuW(options, MF_STRING, CmdHideMinimized, L"&Hide when minimized");
     AppendMenuW(options, MF_STRING, CmdTempAlerts, L"&Warn when hardware overheats");
+    AppendMenuW(options, MF_STRING, CmdAutoUpdate, L"Check for updates &weekly (contacts GitHub)");
     AppendMenuW(options, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(options, MF_STRING, CmdPerCore, L"Show &per-core CPU graphs");
     AppendMenuW(options, MF_SEPARATOR, 0, nullptr);
@@ -286,6 +294,8 @@ HMENU BuildMenu() {
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(view), L"&View");
 
     HMENU help = CreatePopupMenu();
+    AppendMenuW(help, MF_STRING, CmdCheckUpdates, L"Check for &updates...");
+    AppendMenuW(help, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(help, MF_STRING, CmdAbout, L"&About Taskwatch");
     AppendMenuW(bar, MF_POPUP, reinterpret_cast<UINT_PTR>(help), L"&Help");
     return bar;
@@ -409,6 +419,11 @@ void OnCommand(UINT id) {
         case CmdRun: DialogBoxW(g_inst, MAKEINTRESOURCEW(IDD_RUNTASK), g_main, RunDialogProc); break;
         case CmdRestartAdmin: RestartAsAdmin(); break;
         case CmdVideo: ToggleVideoRecording(); break;
+        case CmdCheckUpdates: ShowUpdateWindow(g_main); break;
+        case CmdAutoUpdate:
+            g_settings.autoUpdateCheck = !g_settings.autoUpdateCheck;
+            ApplySettings();
+            break;
         case CmdExit: ExitApp(); break;
         case CmdAlwaysOnTop:
             g_settings.alwaysOnTop = !g_settings.alwaysOnTop;
@@ -459,10 +474,12 @@ void OnCommand(UINT id) {
             break;
         case CmdAbout:
             InfoBox(g_main,
-                    L"Taskwatch 1.4\n\nAn offline task manager for Windows.\n\nIt never opens a network connection: "
-                    L"no update checks, no telemetry, no license server. Signature checks use only the "
-                    L"certificates already on this PC. The Connections page only reads Windows' "
-                    L"own connection table. Settings are stored only in HKEY_CURRENT_USER\\Software\\Taskwatch.");
+                    std::wstring(L"Taskwatch ") + CurrentVersion() +
+                        L"\n\nAn offline task manager for Windows.\n\nIt goes online only to check for updates, "
+                        L"and only when you click Help > Check for updates or turn on the weekly check; it then "
+                        L"contacts GitHub and nothing else. No telemetry, no license server. Signature checks use "
+                        L"only the certificates already on this PC. The Connections page only reads Windows' "
+                        L"own connection table. Settings are stored only in HKEY_CURRENT_USER\\Software\\Taskwatch.");
             break;
     }
 }
@@ -567,7 +584,16 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             OnCommand(LOWORD(wp));
             return 0;
-        case WM_DESTROY:
+        case WM_DESTROY: {
+            // Remember where the window was, so the next start (including the one after an update) opens there.
+            WINDOWPLACEMENT place{};
+            place.length = sizeof(place);
+            if (GetWindowPlacement(hwnd, &place)) {
+                g_settings.window = place.rcNormalPosition;
+                g_settings.windowMaximized = place.showCmd == SW_SHOWMAXIMIZED;
+                g_settings.Save();
+            }
+        }
             KillTimer(hwnd, kTimerId);
             KillTimer(hwnd, kVideoTimerId);
             StopVideoRecording();  // finish the file so it stays playable
@@ -606,6 +632,7 @@ void ApplySettings() {
     CheckMenuItem(g_menu, CmdHideMinimized, g_settings.hideWhenMinimized ? MF_CHECKED : MF_UNCHECKED);
     CheckMenuItem(g_menu, CmdPopout, g_settings.popout ? MF_CHECKED : MF_UNCHECKED);
     CheckMenuItem(g_menu, CmdTempAlerts, g_settings.tempAlerts ? MF_CHECKED : MF_UNCHECKED);
+    CheckMenuItem(g_menu, CmdAutoUpdate, g_settings.autoUpdateCheck ? MF_CHECKED : MF_UNCHECKED);
     CheckMenuItem(g_menu, CmdReplaceTaskMgr, QueryReplaceState() == ReplaceState::Ours ? MF_CHECKED : MF_UNCHECKED);
     for (size_t i = 0; i < std::size(kSpeeds); ++i)
         if (kSpeeds[i].ms == g_settings.intervalMs)
@@ -680,6 +707,17 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     HWND hwnd = CreateWindowExW(0, kMainClass, kAppName, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT,
                                 CW_USEDEFAULT, S(1000), S(680), nullptr, nullptr, inst, nullptr);
     if (!hwnd) return 1;
+    // Back where it was last time, if that spot is still on a connected screen.
+    const RECT& saved = g_settings.window;
+    if (saved.right - saved.left >= S(400) && saved.bottom - saved.top >= S(300) &&
+        MonitorFromRect(&saved, MONITOR_DEFAULTTONULL)) {
+        WINDOWPLACEMENT place{};
+        place.length = sizeof(place);
+        place.showCmd = SW_HIDE;
+        place.rcNormalPosition = saved;
+        SetWindowPlacement(hwnd, &place);
+        if (g_settings.windowMaximized && (show == SW_SHOWNORMAL || show == SW_SHOWDEFAULT)) show = SW_SHOWMAXIMIZED;
+    }
     ShowWindow(hwnd, show);
     UpdateWindow(hwnd);
 

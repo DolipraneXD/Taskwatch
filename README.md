@@ -38,3 +38,21 @@ network usage and full process details.
 
 Every push is built by GitHub Actions; the `Taskwatch` artifact on each run is the exe. Pushing a
 tag such as `v1.4.0` also publishes it as a release.
+
+## Installer and updates
+
+```powershell
+.\installer\build-installer.ps1   # needs Inno Setup 6: winget install JRSoftware.InnoSetup
+```
+
+writes `build\installer\TaskwatchSetup-<version>.exe` (installs into Program Files) and `SHA256SUMS.txt`.
+
+Installers are published to the public
+[Taskwatch-releases](https://github.com/DolipraneXD/Taskwatch-releases) repository, which Taskwatch's updater
+reads (Help > Check for updates, or the optional weekly check). That's the only network access Taskwatch has.
+
+To release a version: bump `src/version.h`, then either
+
+- run `.\installer\publish-release.ps1 -Version 1.6.0 -NotesFile notes.md` (uses your `gh` login), or
+- push an annotated tag (`git tag -a v1.6.0 -m "notes"`); CI builds it and, once the `RELEASES_TOKEN` secret
+  holds a fine-grained token with Contents read/write on Taskwatch-releases, publishes it there too.

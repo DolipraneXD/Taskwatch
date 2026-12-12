@@ -32,29 +32,66 @@ jobs:
         shell: pwsh
         run: |
           g++ --version | Select-Object -First 1
-          ./build.ps1
+          # A version tag (v1.6.0) stamps that version into the exe; other builds keep src/version.h's.
+          $version = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME } else { '' }
+          ./build.ps1 -Version $version
 
-      - name: Upload Taskwatch.exe
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: ./installer/build-installer.ps1
+
+      - name: Upload build
         uses: actions/upload-artifact@v4
         with:
           name: Taskwatch
-          path: build/Taskwatch.exe
+          path: |
+            build/Taskwatch.exe
+            build/installer/TaskwatchSetup-*.exe
+            build/installer/SHA256SUMS.txt
           if-no-files-found: error
 
-  # A tag like v1.4.0 publishes the build as a GitHub release.
+  # A tag like v1.6.0 publishes the build: always as a release of this (private) repository, and also to the
+  # public DolipraneXD/Taskwatch-releases repository that Taskwatch's updater reads, when the RELEASES_TOKEN
+  # secret is set (a fine-grained token with "Contents: read and write" on that repository only).
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      HAS_RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN != '' }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - uses: actions/download-artifact@v4
         with:
           name: Taskwatch
+          path: dist
 
-      - name: Publish release
+      - name: Release notes from the tag message
+        run: git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > notes.md
+
+      - name: Publish release (this repository)
         uses: softprops/action-gh-release@v2
         with:
-          files: Taskwatch.exe
-          generate_release_notes: true
+          body_path: notes.md
+          files: |
+            dist/Taskwatch.exe
+            dist/installer/TaskwatchSetup-*.exe
+            dist/installer/SHA256SUMS.txt
+
+      - name: Publish to Taskwatch-releases (public)
+        if: env.HAS_RELEASES_TOKEN == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo DolipraneXD/Taskwatch-releases \
+            --title "Taskwatch ${GITHUB_REF_NAME#v}" --notes-file notes.md \
+            dist/installer/TaskwatchSetup-*.exe dist/installer/SHA256SUMS.txt

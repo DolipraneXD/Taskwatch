@@ -87,6 +87,10 @@ struct Settings {
     std::wstring skin;  // skin file name without extension; empty for the built-in look
     bool batteryLowAlert = true, batteryFullAlert = false;
     int batteryLowPercent = 20, batteryFullPercent = 80;
+    bool autoUpdateCheck = false;   // weekly update check; off unless the user turns it on
+    DWORD lastUpdateCheckDay = 0;   // days since 1601-01-01 (UTC) of the last weekly check
+    RECT window{};                  // main window position when it last closed (workspace coordinates); empty if never
+    bool windowMaximized = false;
     void Load();
     void Save() const;
 };

@@ -349,6 +349,11 @@ void Settings::Load() {
     batteryFullAlert = ReadDword(L"BatteryFullAlert", 0) != 0;
     batteryLowPercent = std::clamp(static_cast<int>(ReadDword(L"BatteryLowPercent", 20)), 5, 50);
     batteryFullPercent = std::clamp(static_cast<int>(ReadDword(L"BatteryFullPercent", 80)), 50, 100);
+    autoUpdateCheck = ReadDword(L"AutoUpdateCheck", 0) != 0;
+    lastUpdateCheckDay = ReadDword(L"LastUpdateCheckDay", 0);
+    window = {static_cast<LONG>(ReadDword(L"WindowLeft", 0)), static_cast<LONG>(ReadDword(L"WindowTop", 0)),
+              static_cast<LONG>(ReadDword(L"WindowRight", 0)), static_cast<LONG>(ReadDword(L"WindowBottom", 0))};
+    windowMaximized = ReadDword(L"WindowMaximized", 0) != 0;
 }
 
 void Settings::Save() const {
@@ -370,6 +375,15 @@ void Settings::Save() const {
     WriteDword(L"BatteryFullAlert", batteryFullAlert);
     WriteDword(L"BatteryLowPercent", static_cast<DWORD>(batteryLowPercent));
     WriteDword(L"BatteryFullPercent", static_cast<DWORD>(batteryFullPercent));
+    WriteDword(L"AutoUpdateCheck", autoUpdateCheck);
+    WriteDword(L"LastUpdateCheckDay", lastUpdateCheckDay);
+    if (window.right > window.left) {
+        WriteDword(L"WindowLeft", static_cast<DWORD>(window.left));
+        WriteDword(L"WindowTop", static_cast<DWORD>(window.top));
+        WriteDword(L"WindowRight", static_cast<DWORD>(window.right));
+        WriteDword(L"WindowBottom", static_cast<DWORD>(window.bottom));
+        WriteDword(L"WindowMaximized", windowMaximized);
+    }
 }
 
 // ---------- Page container ----------

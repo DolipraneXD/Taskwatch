@@ -152,6 +152,13 @@ bool RunReplaceHelper(int& exitCode) {
         if (argc >= 5 && lstrcmpiW(argv[3], L"--image") == 0) image = argv[4];
         exitCode = (on || lstrcmpiW(argv[2], L"off") == 0) ? static_cast<int>(WriteReplace(on, image))
                                                             : static_cast<int>(ERROR_INVALID_PARAMETER);
+    } else if (argv && argc >= 2 && lstrcmpiW(argv[1], L"--uninstall-cleanup") == 0) {
+        // Run by the uninstaller: give Ctrl+Shift+Esc back to Task Manager, but only when it points at this very
+        // exe. A replacement that points at another copy of Taskwatch, or at another program, is left alone.
+        handled = true;
+        exitCode = StateFor(kTaskManagerImage, nullptr) == ReplaceState::Ours
+                       ? static_cast<int>(WriteReplace(false, kTaskManagerImage))
+                       : 0;
     }
     if (argv) LocalFree(argv);
     return handled;

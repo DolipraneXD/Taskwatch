@@ -16,6 +16,7 @@ namespace {
 constexpr UINT WM_TRAY = WM_APP + 20;
 constexpr UINT kTrayId = 1;
 bool g_trayAdded = false;
+void (*g_balloonClick)() = nullptr;  // what clicking the latest notification does; null opens Taskwatch
 HICON g_trayIcon = nullptr;
 int g_lastCpu = -1, g_lastMem = -1;
 
@@ -173,7 +174,8 @@ void TrayUpdate() {
     }
 }
 
-void TrayNotify(const std::wstring& title, const std::wstring& text) {
+void TrayNotify(const std::wstring& title, const std::wstring& text, void (*onClick)()) {
+    g_balloonClick = onClick;
     if (!g_trayAdded) {
         FLASHWINFO fw{sizeof(fw), g_main, FLASHW_TRAY | FLASHW_TIMERNOFG, 5, 0};
         FlashWindowEx(&fw);
@@ -211,6 +213,13 @@ bool TrayHandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
                 ShowMainWindow();
             break;
         case WM_CONTEXTMENU: ShowTrayMenu(GET_X_LPARAM(wp), GET_Y_LPARAM(wp)); break;
+        case NIN_BALLOONUSERCLICK:
+            ShowMainWindow();
+            if (auto click = g_balloonClick) {
+                g_balloonClick = nullptr;
+                click();
+            }
+            break;
     }
     return true;
 }

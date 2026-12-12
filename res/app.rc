@@ -1,7 +1,33 @@
 #include <windows.h>
 #include "../src/resource.h"
+#include "../src/version.h"
 
 1 24 "app.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION TW_VERSION_MAJOR, TW_VERSION_MINOR, TW_VERSION_PATCH, 0
+PRODUCTVERSION TW_VERSION_MAJOR, TW_VERSION_MINOR, TW_VERSION_PATCH, 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "DolipraneXD"
+            VALUE "FileDescription", "Taskwatch"
+            VALUE "FileVersion", TW_VERSION_STRING
+            VALUE "InternalName", "Taskwatch"
+            VALUE "OriginalFilename", "Taskwatch.exe"
+            VALUE "ProductName", "Taskwatch"
+            VALUE "ProductVersion", TW_VERSION_STRING
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
 
 IDD_RUNTASK DIALOGEX 0, 0, 262, 100
 STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
