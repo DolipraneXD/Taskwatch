@@ -12,10 +12,13 @@
 namespace tw {
 namespace {
 
-constexpr wchar_t kLatestApi[] = L"https://api.github.com/repos/DolipraneXD/Taskwatch-releases/releases/latest";
+// The release page, not GitHub's API: the API allows only 60 anonymous requests an hour per network, shared with
+// every other program on it. ".../releases/latest" just redirects to ".../releases/tag/v1.6.0".
+constexpr wchar_t kLatestPage[] = L"https://github.com/DolipraneXD/Taskwatch-releases/releases/latest";
+constexpr wchar_t kTagPrefix[] = L"https://github.com/DolipraneXD/Taskwatch-releases/releases/tag/";
 // Downloads are only taken from this repository's release files (GitHub then redirects to its file host).
 constexpr wchar_t kDownloadPrefix[] = L"https://github.com/DolipraneXD/Taskwatch-releases/releases/download/";
-constexpr ULONGLONG kMaxApiBytes = 2ULL * 1024 * 1024;
+constexpr ULONGLONG kMaxTextBytes = 2ULL * 1024 * 1024;
 constexpr ULONGLONG kMaxSetupBytes = 200ULL * 1024 * 1024;
 
 struct InternetHandle {
@@ -42,9 +45,11 @@ std::string Narrow(const std::wstring& s) {
     return out;
 }
 
-// GET over HTTPS only. Each chunk goes to `sink`, which returns false to stop. Fills `error` on failure.
-bool HttpsGet(const std::wstring& url, bool api, ULONGLONG limit, const std::function<bool(const char*, DWORD)>& sink,
-              const std::function<void(ULONGLONG, ULONGLONG)>& progress, std::wstring& error) {
+// GET over HTTPS only. Each chunk goes to `sink`, which returns false to stop. Fills `error` and `status` on
+// failure. With `location`, a redirect isn't followed: its target is returned there instead.
+bool HttpsGet(const std::wstring& url, ULONGLONG limit, const std::function<bool(const char*, DWORD)>& sink,
+              const std::function<void(ULONGLONG, ULONGLONG)>& progress, std::wstring& error, DWORD* statusOut = nullptr,
+              std::wstring* location = nullptr) {
     URL_COMPONENTS uc{};
     uc.dwStructSize = sizeof(uc);
     wchar_t host[256] = L"", path[2048] = L"";
@@ -72,8 +77,11 @@ bool HttpsGet(const std::wstring& url, bool api, ULONGLONG limit, const std::fun
         error = L"Couldn't reach " + std::wstring(host) + L": " + ErrorText(GetLastError());
         return false;
     }
-    const wchar_t* headers = api ? L"Accept: application/vnd.github+json\r\nX-GitHub-Api-Version: 2022-11-28\r\n" : L"";
-    if (!WinHttpSendRequest(request.h, headers, static_cast<DWORD>(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
+    if (location) {
+        DWORD off = WINHTTP_DISABLE_REDIRECTS;
+        WinHttpSetOption(request.h, WINHTTP_OPTION_DISABLE_FEATURE, &off, sizeof(off));
+    }
+    if (!WinHttpSendRequest(request.h, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
         !WinHttpReceiveResponse(request.h, nullptr)) {
         error = L"Couldn't reach " + std::wstring(host) + L". Check the internet connection. (" +
                 ErrorText(GetLastError()) + L")";
@@ -82,9 +90,22 @@ bool HttpsGet(const std::wstring& url, bool api, ULONGLONG limit, const std::fun
     DWORD status = 0, size = sizeof(status);
     WinHttpQueryHeaders(request.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
                         &status, &size, WINHTTP_NO_HEADER_INDEX);
+    if (statusOut) *statusOut = status;
+    if (location && status >= 300 && status < 400) {
+        wchar_t target[2048] = L"";
+        DWORD targetSize = sizeof(target);
+        if (WinHttpQueryHeaders(request.h, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, target, &targetSize,
+                                WINHTTP_NO_HEADER_INDEX))
+            *location = target;
+        return !location->empty();
+    }
     if (status != 200) {
-        error = status == 404 ? L"No release has been published yet."
-                              : L"GitHub answered with HTTP status " + std::to_wstring(status) + L".";
+        if (status == 403 || status == 429)
+            error = L"GitHub is limiting requests from this network right now. Try again in an hour.";
+        else if (status >= 500)
+            error = L"GitHub is having trouble right now (HTTP " + std::to_wstring(status) + L"). Try again later.";
+        else
+            error = L"GitHub answered with HTTP status " + std::to_wstring(status) + L".";
         return false;
     }
     wchar_t lenText[32] = L"";
@@ -120,64 +141,15 @@ bool HttpsGet(const std::wstring& url, bool api, ULONGLONG limit, const std::fun
     return true;
 }
 
-bool HttpsGetText(const std::wstring& url, bool api, std::string& out, std::wstring& error) {
+bool HttpsGetText(const std::wstring& url, std::string& out, std::wstring& error, DWORD* status = nullptr) {
     out.clear();
     return HttpsGet(
-        url, api, kMaxApiBytes,
+        url, kMaxTextBytes,
         [&](const char* d, DWORD n) {
             out.append(d, n);
             return true;
         },
-        nullptr, error);
-}
-
-// The string value of `"key": "..."` at or after `from`, unescaped. Enough JSON for GitHub's release record.
-std::wstring JsonString(const std::string& json, const std::string& key, size_t from = 0, size_t* next = nullptr) {
-    size_t k = json.find("\"" + key + "\"", from);
-    if (k == std::string::npos) return L"";
-    size_t i = json.find(':', k + key.size() + 2);
-    if (i == std::string::npos) return L"";
-    i = json.find_first_not_of(" \t\r\n", i + 1);
-    if (i == std::string::npos || json[i] != '"') return L"";
-    std::string s;
-    for (++i; i < json.size() && json[i] != '"'; ++i) {
-        char c = json[i];
-        if (c != '\\' || i + 1 >= json.size()) {
-            s += c;
-            continue;
-        }
-        char e = json[++i];
-        switch (e) {
-            case 'n': s += '\n'; break;
-            case 'r': s += '\r'; break;
-            case 't': s += '\t'; break;
-            case 'b': s += '\b'; break;
-            case 'f': s += '\f'; break;
-            case 'u': {
-                if (i + 4 >= json.size()) break;
-                unsigned cp = static_cast<unsigned>(strtoul(json.substr(i + 1, 4).c_str(), nullptr, 16));
-                i += 4;
-                // A surrogate pair arrives as two \u escapes.
-                if (cp >= 0xD800 && cp < 0xDC00 && i + 6 < json.size() && json[i + 1] == '\\' && json[i + 2] == 'u') {
-                    unsigned lo = static_cast<unsigned>(strtoul(json.substr(i + 3, 4).c_str(), nullptr, 16));
-                    cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
-                    i += 6;
-                }
-                std::wstring w;
-                if (cp >= 0x10000) {
-                    w += static_cast<wchar_t>(0xD800 + ((cp - 0x10000) >> 10));
-                    w += static_cast<wchar_t>(0xDC00 + ((cp - 0x10000) & 0x3FF));
-                } else {
-                    w += static_cast<wchar_t>(cp);
-                }
-                s += Narrow(w);
-                break;
-            }
-            default: s += e; break;  // \" \\ \/
-        }
-    }
-    if (next) *next = i;
-    return Widen(s);
+        nullptr, error, status);
 }
 
 std::vector<int> VersionParts(std::wstring v) {
@@ -240,35 +212,32 @@ int CompareVersions(const std::wstring& a, const std::wstring& b) {
 
 UpdateInfo CheckForUpdate() {
     UpdateInfo info;
-    std::string json;
-    if (!HttpsGetText(kLatestApi, true, json, info.error)) return info;
-    std::wstring tag = JsonString(json, "tag_name");
-    if (tag.empty()) {
-        info.error = L"GitHub's answer didn't include a version.";
+    std::wstring target;
+    if (!HttpsGet(kLatestPage, 0, [](const char*, DWORD) { return true; }, nullptr, info.error, nullptr, &target)) {
+        if (info.error.empty()) info.error = L"GitHub didn't say which version is the latest.";
         return info;
     }
-    info.latest = tag[0] == L'v' || tag[0] == L'V' ? tag.substr(1) : tag;
-    info.notes = JsonString(json, "body");
-    info.pageUrl = JsonString(json, "html_url");
-    // Assets: the installer for this version and the checksum file, both from this repository only.
-    for (size_t at = 0;;) {
-        size_t next = 0;
-        std::wstring url = JsonString(json, "browser_download_url", at, &next);
-        if (url.empty()) break;
-        at = next;
-        if (url.rfind(kDownloadPrefix, 0) != 0) continue;
-        std::wstring name = url.substr(url.find_last_of(L'/') + 1);
-        if (lstrcmpiW(name.c_str(), L"SHA256SUMS.txt") == 0) info.sumsUrl = url;
-        if (lstrcmpiW(name.c_str(), (L"TaskwatchSetup-" + info.latest + L".exe").c_str()) == 0) {
-            info.setupUrl = url;
-            info.setupName = name;
-        }
+    // ".../releases/tag/v1.6.0"; without any release GitHub points at ".../releases" instead.
+    if (target.rfind(kTagPrefix, 0) != 0) {
+        info.error = L"No release has been published yet.";
+        return info;
     }
+    std::wstring tag = target.substr(wcslen(kTagPrefix));
+    tag = tag.substr(0, tag.find_first_of(L"/?#"));
+    info.latest = !tag.empty() && (tag[0] == L'v' || tag[0] == L'V') ? tag.substr(1) : tag;
+    if (info.latest.empty() || info.latest.find_first_not_of(L"0123456789.") != std::wstring::npos) {
+        info.error = L"The latest release has an unexpected name: " + tag;
+        return info;
+    }
+    info.pageUrl = target;
+    info.setupName = L"TaskwatchSetup-" + info.latest + L".exe";
+    info.setupUrl = kDownloadPrefix + tag + L"/" + info.setupName;
+    info.sumsUrl = kDownloadPrefix + tag + L"/SHA256SUMS.txt";
     info.newer = CompareVersions(info.latest, CurrentVersion()) > 0;
-    if (info.newer && (info.setupUrl.empty() || info.sumsUrl.empty())) {
-        info.error = L"Version " + info.latest + L" is out, but its installer or checksum file is missing.";
-        return info;
-    }
+    // Release notes are an optional file of the release; a release without one just shows none.
+    std::string notes;
+    std::wstring ignored;
+    if (HttpsGetText(kDownloadPrefix + tag + L"/RELEASE_NOTES.md", notes, ignored)) info.notes = Widen(notes);
     info.ok = true;
     return info;
 }
@@ -276,7 +245,11 @@ UpdateInfo CheckForUpdate() {
 bool DownloadUpdate(const UpdateInfo& info, std::wstring& path, std::wstring& error,
                     const std::function<void(double)>& progress, const std::atomic<bool>& cancel) {
     std::string sums;
-    if (!HttpsGetText(info.sumsUrl, false, sums, error)) return false;
+    DWORD status = 0;
+    if (!HttpsGetText(info.sumsUrl, sums, error, &status)) {
+        if (status == 404) error = L"Version " + info.latest + L" is out, but its checksum file is missing.";
+        return false;
+    }
     // "<hex>  TaskwatchSetup-x.y.z.exe" lines, as sha256sum writes them.
     std::wstring expected;
     std::string name = Narrow(info.setupName);
@@ -306,8 +279,9 @@ bool DownloadUpdate(const UpdateInfo& info, std::wstring& path, std::wstring& er
         error = L"Couldn't save the download: " + ErrorText(GetLastError());
         return false;
     }
+    DWORD setupStatus = 0;
     bool ok = HttpsGet(
-        info.setupUrl, false, kMaxSetupBytes,
+        info.setupUrl, kMaxSetupBytes,
         [&](const char* d, DWORD n) {
             DWORD written = 0;
             return !cancel.load() && WriteFile(out, d, n, &written, nullptr) && written == n;
@@ -315,7 +289,8 @@ bool DownloadUpdate(const UpdateInfo& info, std::wstring& path, std::wstring& er
         [&](ULONGLONG got, ULONGLONG total) {
             if (total) progress(static_cast<double>(got) / static_cast<double>(total));
         },
-        error);
+        error, &setupStatus);
+    if (setupStatus == 404) error = L"Version " + info.latest + L" is out, but its installer is missing.";
     std::wstring hex = ok ? Sha256Hex(out, error) : L"";
     CloseHandle(out);
     if (!ok || hex.empty()) {

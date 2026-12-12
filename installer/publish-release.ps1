@@ -17,6 +17,9 @@ if (-not (Test-Path $NotesFile)) { throw "Notes file not found: $NotesFile" }
 $dir = Join-Path $root 'build\installer'
 $setup = Join-Path $dir "TaskwatchSetup-$Version.exe"
 $sums = Join-Path $dir 'SHA256SUMS.txt'
-gh release create "v$Version" --repo DolipraneXD/Taskwatch-releases --title "Taskwatch $Version" --notes-file $NotesFile $setup $sums
+# Taskwatch's update window shows this file; uploaded with the installer so it is never briefly missing.
+$notes = Join-Path $dir 'RELEASE_NOTES.md'
+Copy-Item $NotesFile $notes -Force
+gh release create "v$Version" --repo DolipraneXD/Taskwatch-releases --title "Taskwatch $Version" --notes-file $NotesFile $setup $sums $notes
 if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
 Write-Host "Published Taskwatch $Version to https://github.com/DolipraneXD/Taskwatch-releases/releases/tag/v$Version"

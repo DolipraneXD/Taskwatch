@@ -181,7 +181,7 @@ private:
         SelectObject(dc, g_fontSmall);
         SetTextColor(dc, p.muted);
         DrawTextW(dc,
-                  L"Checking contacts GitHub (api.github.com) and nothing else; no information about this PC is sent. "
+                  L"Checking contacts GitHub (github.com) and nothing else; no information about this PC is sent. "
                   L"Downloads are checked against the release's SHA-256 checksum before they run.",
                   -1, &privacy, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
     }

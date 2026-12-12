@@ -76,7 +76,9 @@ jobs:
           path: dist
 
       - name: Release notes from the tag message
-        run: git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > notes.md
+        run: |
+          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > notes.md
+          cp notes.md RELEASE_NOTES.md
 
       - name: Publish release (this repository)
         uses: softprops/action-gh-release@v2
@@ -86,6 +88,7 @@ jobs:
             dist/Taskwatch.exe
             dist/installer/TaskwatchSetup-*.exe
             dist/installer/SHA256SUMS.txt
+            RELEASE_NOTES.md
 
       - name: Publish to Taskwatch-releases (public)
         if: env.HAS_RELEASES_TOKEN == 'true'
@@ -94,4 +97,4 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" --repo DolipraneXD/Taskwatch-releases \
             --title "Taskwatch ${GITHUB_REF_NAME#v}" --notes-file notes.md \
-            dist/installer/TaskwatchSetup-*.exe dist/installer/SHA256SUMS.txt
+            dist/installer/TaskwatchSetup-*.exe dist/installer/SHA256SUMS.txt RELEASE_NOTES.md
