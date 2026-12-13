@@ -61,6 +61,11 @@ struct SystemStats {
     MEMORYSTATUSEX mem{};
     PERFORMANCE_INFORMATION perf{};
     double diskRead = 0, diskWrite = 0, netRecv = 0, netSent = 0;
+    // CPU power from Windows' "Energy Meter" counters (the processor's own energy sensors), in watts.
+    // hasCpuPower is false where Windows doesn't expose them; the per-core list is by physical core.
+    bool hasCpuPower = false;
+    double cpuPowerW = 0, coresPowerW = 0, cpuPowerPeakW = 0, cpuEnergyWh = 0;
+    std::vector<double> corePowerW;
     ULONGLONG uptimeMs = 0;
     DWORD threads = 0;
 };
@@ -75,7 +80,7 @@ public:
     const ProcInfo* Find(DWORD pid) const;
     DWORD LogicalProcessors() const { return cpuCount_; }
 
-    Series cpu, mem, diskRead, diskWrite, netRecv, netSent, cpuMHz, kernel, temperature, memUsedBytes;
+    Series cpu, mem, diskRead, diskWrite, netRecv, netSent, cpuMHz, kernel, temperature, memUsedBytes, cpuPower;
     std::vector<Series> cores;
     std::vector<Device> disks, nets, gpus;
     std::vector<TempSensor> sensors;
@@ -96,7 +101,9 @@ private:
     PDH_HCOUNTER cDiskReadEach_ = nullptr, cDiskWriteEach_ = nullptr, cDiskIdle_ = nullptr, cDiskLatency_ = nullptr;
     PDH_HCOUNTER cNetRecvEach_ = nullptr, cNetSentEach_ = nullptr, cNetBandwidth_ = nullptr;
     PDH_HCOUNTER cGpuEngine_ = nullptr, cGpuDedicated_ = nullptr, cGpuShared_ = nullptr;
-    PDH_HCOUNTER cCorePerf_ = nullptr, cCoreFreq_ = nullptr, cThermal_ = nullptr;
+    PDH_HCOUNTER cCorePerf_ = nullptr, cCoreFreq_ = nullptr, cThermal_ = nullptr, cEnergy_ = nullptr;
+    ULONGLONG lastPowerTick_ = 0;
+    void SamplePower();
     bool thermalTenths_ = false;
     std::unordered_map<DWORD, double> gpuByPid_;
     std::unordered_map<DWORD, std::pair<ULONGLONG, ULONGLONG>> prevNet_;  // pid -> bytes received, sent

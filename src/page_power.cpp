@@ -1,4 +1,6 @@
+#include "battery.h"
 #include "graphs.h"
+#include "power_estimate.h"
 #include "hwinfo.h"
 #include "theme.h"
 #include "visuals.h"
@@ -8,11 +10,12 @@
 
 #include <cmath>
 #include <cwchar>
+#include <tuple>
 
 namespace tw {
 namespace {
 
-enum : int { IdPowerOptions = 11 };
+enum : int { IdPowerOptions = 11, IdAdjust };
 
 std::wstring ActivePlanName() {
     GUID* scheme = nullptr;
@@ -61,6 +64,10 @@ public:
                 });
                 return 0;
             case WM_COMMAND:
+                if (LOWORD(wp) == IdAdjust) {
+                    ShowPowerEstimateSettings(g_main);
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                }
                 if (LOWORD(wp) == IdPowerOptions)
                     ShellExecuteW(nullptr, L"open", L"control.exe", L"powercfg.cpl", nullptr, SW_SHOWNORMAL);
                 return 0;
@@ -69,19 +76,38 @@ public:
     }
 
 protected:
-    void OnCreate() override { optionsBtn_ = CreateButton(hwnd_, IdPowerOptions, L"Power options"); }
+    void OnCreate() override {
+        optionsBtn_ = CreateButton(hwnd_, IdPowerOptions, L"Power options");
+        adjustBtn_ = CreateButton(hwnd_, IdAdjust, L"Adjust");
+    }
     void OnLayout(int, int) override {
         RECT r = PowerCard();
         MoveWindow(optionsBtn_, r.left + S(18), r.bottom - S(46), S(140), S(30), TRUE);
+        RECT d = DrawCard();
+        MoveWindow(adjustBtn_, d.right - S(18) - S(84), d.top + S(12), S(84), S(28), TRUE);
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
 
 private:
     static int TopHeight() { return S(250); }
+    // Three cards side by side need about this much width; narrower pages drop the CPU Clock card and give
+    // its summary to the Cores card instead.
+    bool Compact() const {
+        RECT rc;
+        GetClientRect(hwnd_, &rc);
+        return rc.right - rc.left < S(1100);
+    }
     RECT PowerCard() const {
         RECT rc;
         GetClientRect(hwnd_, &rc);
-        return {rc.left, rc.top, rc.left + std::max<LONG>(S(260), (rc.right - rc.left) * 32 / 100), rc.top + TopHeight()};
+        return {rc.left, rc.top, rc.left + std::max<LONG>(S(240), (rc.right - rc.left) * (Compact() ? 38 : 24) / 100),
+                rc.top + TopHeight()};
+    }
+    RECT DrawCard() const {
+        RECT rc, power = PowerCard();
+        GetClientRect(hwnd_, &rc);
+        LONG left = power.right + S(16);
+        return {left, rc.top, Compact() ? rc.right : left + (rc.right - rc.left) * 36 / 100, power.bottom};
     }
     RECT RectBody(const RECT& card, const wchar_t* title, HDC dc) const {
         DrawRoundedPanel(dc, card);
@@ -94,11 +120,12 @@ private:
     void Draw(HDC dc, const RECT& rc) {
         SetBkMode(dc, TRANSPARENT);
         int gap = S(16);
-        RECT power = PowerCard();
-        RECT clock{power.right + gap, rc.top, rc.right, power.bottom};
+        RECT power = PowerCard(), draw = DrawCard();
+        RECT clock{draw.right + gap, rc.top, rc.right, power.bottom};
         RECT cores{rc.left, power.bottom + gap, rc.right, rc.bottom};
         DrawPower(dc, power);
-        DrawClock(dc, clock);
+        DrawPowerDraw(dc, draw);
+        if (!Compact()) DrawClock(dc, clock);
         if (cores.bottom - cores.top > S(80)) DrawCores(dc, cores);
     }
 
@@ -120,6 +147,13 @@ private:
                 rows.push_back({L"Time left", FormatDuration(ps.BatteryLifeTime * 1000ULL)});
             rows.push_back({L"Battery saver", ps.SystemStatusFlag ? L"On" : L"Off"});
         }
+        // GPUs report power to Windows as a share of their limit, not in watts.
+        wchar_t w[48];
+        for (const auto& gpu : g_sampler.gpus)
+            if (gpu.powerPercent > 0) {
+                swprintf(w, 48, L"%.0f %% of its limit", gpu.powerPercent);
+                rows.push_back({L"GPU power", w});
+            }
         int y = in.top, rowH = S(30);
         for (const auto& [k, v] : rows) {
             if (y + rowH > in.bottom - S(40)) break;
@@ -127,6 +161,64 @@ private:
             Text(dc, {in.left + S(110), y, in.right, y + rowH}, v, p.text, DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS, g_fontUnit);
             y += rowH;
         }
+    }
+
+    // Gauge and graph scale: at least 200 W, rounded up to 50 W above the highest reading so far.
+    static double PowerScale() {
+        return std::max(200.0, std::ceil(WholePcPeakW() * 1.15 / 50.0) * 50.0);
+    }
+
+    static std::wstring Watts(double v) {
+        wchar_t b[32];
+        swprintf(b, 32, v >= 100 ? L"%.0f" : L"%.1f", v);
+        return b;
+    }
+
+    // Whole-PC power: the estimate (or, on battery, the real figure) with what it is made of.
+    void DrawPowerDraw(HDC dc, const RECT& card) {
+        const Palette& p = Pal();
+        const PowerEstimate& e = CurrentPowerEstimate();
+        RECT in = RectBody(card, L"Power draw", dc);
+        double top = PowerScale();
+        // The gauge shrinks in narrow cards so the numbers beside it keep their room.
+        int width = in.right - in.left;
+        int side = std::min({static_cast<int>(in.bottom - in.top), S(160), width * 40 / 100});
+        RECT gauge{in.left, in.top, in.left + side + S(24), in.top + side};
+        DrawArcGauge(dc, gauge, e.totalW / top * 100.0, (e.measured ? L"" : L"≈") + Watts(e.totalW), L"W",
+                     e.measured ? L"Whole PC" : L"Whole PC, est.");
+
+        wchar_t energy[48];
+        swprintf(energy, 48, WholePcEnergyWh() < 10 ? L"%.2f Wh" : L"%.1f Wh", WholePcEnergyWh());
+        std::wstring est = e.measured ? L"" : L"  est.";
+        std::vector<std::tuple<std::wstring, std::wstring, std::wstring>> rows{
+            {L"CPU", Watts(e.cpuW) + L" W", e.cpuMeasured ? L"  measured" : L"  est."},
+            {L"Graphics", e.gpuRatedW > 0 ? Watts(e.gpuW) + L" W" : L"in CPU", e.gpuRatedW > 0 ? L"  est." : L""},
+            {L"Rest of PC", Watts(e.restW) + L" W", L"  est."},
+            {L"PSU losses", Watts(e.lossW) + L" W", L"  est."},
+            {L"Peak", Watts(WholePcPeakW()) + L" W", L""},
+            {L"Used so far", energy, L""},  // energy since Taskwatch started
+        };
+        RECT list{gauge.right + S(12), in.top - S(2), in.right, in.bottom};
+        if (list.right - list.left > S(250)) list.right = list.left + S(250);
+        int labelW = S(92), rowH = S(26);
+        int y = list.top;
+        for (const auto& [k, v, note] : rows) {
+            if (y + rowH > list.bottom) break;
+            Text(dc, {list.left, y, list.left + labelW, y + rowH}, k, p.muted, DT_LEFT | DT_VCENTER, g_fontUnit);
+            RECT val{list.left + labelW, y, list.right, y + rowH};
+            Text(dc, val, v, p.text, DT_LEFT | DT_VCENTER, g_fontUnit);
+            SIZE sz{};
+            SelectObject(dc, g_fontUnit);
+            GetTextExtentPoint32W(dc, v.c_str(), static_cast<int>(v.size()), &sz);
+            Text(dc, {val.left + sz.cx, y, list.right, y + rowH}, note, p.muted, DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS,
+                 g_fontSmall);
+            y += rowH;
+        }
+        // Wide windows also get the last minute as a graph.
+        RECT graph{list.right + S(16), in.top - S(4), in.right, in.bottom};
+        if (graph.right - graph.left >= S(140))
+            DrawPanel(dc, graph, L"", L"", {{&WholePcPowerHistory(), colors::Cpu, L"Whole PC"}}, top,
+                      Watts(top) + L" W");
     }
 
     double ClockScale() const {
@@ -141,7 +233,8 @@ private:
         const CpuInfo& cpu = GetCpuInfo();
         RECT in = RectBody(card, L"CPU Clock", dc);
         double top = ClockScale();
-        int side = std::min<int>(in.bottom - in.top, S(170));
+        // Smaller in a narrow card, so the bars beside it keep room for their labels and values.
+        int side = std::min({static_cast<int>(in.bottom - in.top), S(170), static_cast<int>(in.right - in.left) * 42 / 100});
         RECT gauge{in.left, in.top, in.left + side, in.top + side};
         DrawArcGauge(dc, gauge, st.cpuMHz / top * 100.0, st.cpuMHz > 0 ? Ghz(st.cpuMHz) : L"—", L"GHz", L"Effective", false);
 
@@ -160,7 +253,14 @@ private:
 
     void DrawCores(HDC dc, const RECT& card) {
         const SystemStats& st = g_sampler.Stats();
-        RECT in = RectBody(card, L"Cores", dc);
+        // Without the CPU Clock card (narrow page), its summary rides in this title.
+        std::wstring title = L"Cores";
+        if (Compact() && st.cpuMHz > 0) {
+            const CpuInfo& cpu = GetCpuInfo();
+            title += L"   ·   " + Ghz(st.cpuMHz) + L" GHz effective";
+            if (cpu.baseMHz) title += L", base " + Ghz(cpu.baseMHz) + L" GHz";
+        }
+        RECT in = RectBody(card, title.c_str(), dc);
         size_t n = st.coreMHz.size();
         if (!n) {
             Text(dc, in, L"Per-core clock speeds aren't reported on this PC.", Pal().muted, DT_LEFT | DT_TOP);
@@ -181,7 +281,7 @@ private:
         }
     }
 
-    HWND optionsBtn_ = nullptr;
+    HWND optionsBtn_ = nullptr, adjustBtn_ = nullptr;
     std::wstring plan_;
 };
 

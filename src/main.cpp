@@ -11,6 +11,7 @@
 
 #include "alerts.h"
 #include "battery.h"
+#include "power_estimate.h"
 #include "chrome.h"
 #include "graphs.h"
 #include "hwinfo.h"
@@ -139,6 +140,7 @@ void Tick() {
     RecordFrame();
     UpdateSensorStats();
     UpdateBattery();
+    UpdatePowerEstimate();
     if (g_current >= 0 && IsWindowVisible(g_main) && !IsIconic(g_main)) g_pages[g_current]->OnTick();
     UpdateStatus();
     TrayUpdate();

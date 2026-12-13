@@ -138,6 +138,7 @@ void Sampler::Init() {
         cThermal_ = AddCounter(query_, L"\\Thermal Zone Information(*)\\High Precision Temperature");
         thermalTenths_ = cThermal_ != nullptr;
         if (!cThermal_) cThermal_ = AddCounter(query_, L"\\Thermal Zone Information(*)\\Temperature");
+        cEnergy_ = AddCounter(query_, L"\\Energy Meter(*)\\Power");
         PdhCollectQueryData(query_);
     } else {
         query_ = nullptr;
@@ -157,6 +158,40 @@ void Sampler::Sample() {
     SampleSystem();
     SampleProcesses();
     haveBaseline_ = true;
+}
+
+// Windows' Energy Meter counters report the processor's RAPL energy sensors as milliwatts per instance:
+// "rapl_package0_pkg" for the whole package, "rapl_package0_core3_core" for physical core 3, and on some CPUs
+// "..._dram" or "..._pp1" (integrated graphics), which aren't part of the package total shown here.
+void Sampler::SamplePower() {
+    double package = 0, cores = 0;
+    bool any = false;
+    std::vector<double> perCore;
+    for (auto& [rawName, milliwatts] : CounterArray(cEnergy_)) {
+        std::wstring name = Lower(rawName);
+        double watts = milliwatts / 1000.0;
+        if (name.size() >= 4 && name.compare(name.size() - 4, 4, L"_pkg") == 0) {
+            package += watts;
+            any = true;
+        } else if (size_t at = name.find(L"_core"); at != std::wstring::npos && name.size() > 5 &&
+                                                    name.compare(name.size() - 5, 5, L"_core") == 0) {
+            int index = _wtoi(name.c_str() + at + 5);
+            if (index >= 0 && index < 1024) {
+                if (perCore.size() <= static_cast<size_t>(index)) perCore.resize(static_cast<size_t>(index) + 1, 0.0);
+                perCore[static_cast<size_t>(index)] += watts;
+                cores += watts;
+            }
+        }
+    }
+    stats_.hasCpuPower = any;
+    if (!any) return;
+    stats_.cpuPowerW = package;
+    stats_.coresPowerW = cores;
+    stats_.corePowerW = perCore;
+    stats_.cpuPowerPeakW = std::max(stats_.cpuPowerPeakW, package);
+    ULONGLONG now = GetTickCount64();
+    if (lastPowerTick_) stats_.cpuEnergyWh += package * static_cast<double>(now - lastPowerTick_) / 3600000.0;
+    lastPowerTick_ = now;
 }
 
 void Sampler::SampleSystem() {
@@ -228,10 +263,14 @@ void Sampler::SampleSystem() {
     GetPerformanceInfo(&stats_.perf, sizeof(stats_.perf));
     stats_.uptimeMs = GetTickCount64();
 
-    if (pdhOk) SampleDevices();
+    if (pdhOk) {
+        SampleDevices();
+        SamplePower();
+    }
     SampleTemperatures();
     if (!haveBaseline_) return;
     cpu.push(stats_.cpu);
+    cpuPower.push(stats_.cpuPowerW);
     cpuMHz.push(stats_.cpuMHz);
     this->kernel.push(std::clamp(stats_.kernel, 0.0, 100.0));
     temperature.push(HottestCelsius());

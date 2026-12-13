@@ -91,6 +91,8 @@ struct Settings {
     DWORD lastUpdateCheckDay = 0;   // days since 1601-01-01 (UTC) of the last weekly check
     RECT window{};                  // main window position when it last closed (workspace coordinates); empty if never
     bool windowMaximized = false;
+    // Whole-PC power estimate: GPU board power (0: from the card's name), rest of the PC, power supply efficiency.
+    int gpuBoardW = 0, restOfPcW = 40, psuEfficiency = 88;
     void Load();
     void Save() const;
 };

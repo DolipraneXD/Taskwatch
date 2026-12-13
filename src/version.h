@@ -3,7 +3,7 @@
 #ifndef TW_VERSION_MAJOR
 #define TW_VERSION_MAJOR 1
 #define TW_VERSION_MINOR 5
-#define TW_VERSION_PATCH 1
+#define TW_VERSION_PATCH 2
 #endif
 
 #define TW_STR2(x) #x

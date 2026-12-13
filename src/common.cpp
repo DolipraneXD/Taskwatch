@@ -354,6 +354,9 @@ void Settings::Load() {
     window = {static_cast<LONG>(ReadDword(L"WindowLeft", 0)), static_cast<LONG>(ReadDword(L"WindowTop", 0)),
               static_cast<LONG>(ReadDword(L"WindowRight", 0)), static_cast<LONG>(ReadDword(L"WindowBottom", 0))};
     windowMaximized = ReadDword(L"WindowMaximized", 0) != 0;
+    gpuBoardW = std::clamp(static_cast<int>(ReadDword(L"GpuBoardW", 0)), 0, 1000);
+    restOfPcW = std::clamp(static_cast<int>(ReadDword(L"RestOfPcW", 40)), 0, 500);
+    psuEfficiency = std::clamp(static_cast<int>(ReadDword(L"PsuEfficiency", 88)), 50, 99);
 }
 
 void Settings::Save() const {
@@ -377,6 +380,9 @@ void Settings::Save() const {
     WriteDword(L"BatteryFullPercent", static_cast<DWORD>(batteryFullPercent));
     WriteDword(L"AutoUpdateCheck", autoUpdateCheck);
     WriteDword(L"LastUpdateCheckDay", lastUpdateCheckDay);
+    WriteDword(L"GpuBoardW", static_cast<DWORD>(gpuBoardW));
+    WriteDword(L"RestOfPcW", static_cast<DWORD>(restOfPcW));
+    WriteDword(L"PsuEfficiency", static_cast<DWORD>(psuEfficiency));
     if (window.right > window.left) {
         WriteDword(L"WindowLeft", static_cast<DWORD>(window.left));
         WriteDword(L"WindowTop", static_cast<DWORD>(window.top));
