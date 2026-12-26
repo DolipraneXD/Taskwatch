@@ -14,7 +14,7 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install GCC (MSYS2 UCRT64)
         id: msys2
@@ -45,7 +45,7 @@ jobs:
         run: ./installer/build-installer.ps1
 
       - name: Upload build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Taskwatch
           path: |
@@ -66,11 +66,11 @@ jobs:
     env:
       HAS_RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: Taskwatch
           path: dist
@@ -81,7 +81,7 @@ jobs:
           cp notes.md RELEASE_NOTES.md
 
       - name: Publish release (this repository)
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           body_path: notes.md
           files: |
