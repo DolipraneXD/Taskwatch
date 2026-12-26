@@ -16,6 +16,7 @@
 #include "graphs.h"
 #include "hwinfo.h"
 #include "resource.h"
+#include "rgb.h"
 #include "shell.h"
 #include "skins.h"
 #include "video.h"
@@ -518,8 +519,9 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             };
             std::vector<NavItem> nav;
             std::vector<Entry> all(std::begin(entries), std::end(entries));
-            // Battery comes last so the other pages keep their numbers (the default page setting uses them).
+            // Battery and Lighting come last so the other pages keep their numbers (the default page setting uses them).
             if (HasBattery()) all.push_back({MakeBatteryPage(), 0xE83F, false});
+            all.push_back({MakeLightingPage(), 0xE781, false});
             for (const Entry& e : all) {
                 g_pages.emplace_back(e.page);
                 std::wstring title = e.page->Title();
@@ -602,6 +604,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             TrayRemove();
             g_sampler.Shutdown();
             TrustShutdown();
+            RgbShutdown();  // Corsair: iCUE takes its lighting back
             PostQuitMessage(0);
             return 0;
     }
@@ -625,6 +628,8 @@ void TogglePopout() {
 }
 
 void ExitApp() { DestroyWindow(g_main); }
+
+void RestartAsAdministrator() { RestartAsAdmin(); }
 
 void ApplySettings() {
     CheckMenuItem(g_menu, CmdAlwaysOnTop, g_settings.alwaysOnTop ? MF_CHECKED : MF_UNCHECKED);

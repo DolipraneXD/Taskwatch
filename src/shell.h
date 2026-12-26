@@ -7,6 +7,7 @@ namespace tw {
 void ShowMainWindow();
 void TogglePopout();
 void ExitApp();
+void RestartAsAdministrator();  // asks for elevation, then closes this instance
 
 // Icons drawn at runtime.
 HICON MakeAppIcon(int size);

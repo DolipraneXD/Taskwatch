@@ -25,6 +25,6 @@ g++ -std=c++20 -O2 -municode -mwindows -Wall -Wextra -static "-B$out\" @defines 
     -o (Join-Path $out 'Taskwatch.exe') `
     -lcomctl32 -lpdh -lpsapi -luxtheme -lgdi32 -lwtsapi32 -lshlwapi -lshell32 -lole32 -luuid -lcomdlg32 -lversion `
     -liphlpapi -ldxgi -lpowrprof -ldwmapi -lgdiplus -ld3d11 -lmfuuid -lwintrust -lcrypt32 -lwevtapi -lsetupapi `
-    -lwinhttp -lbcrypt
+    -lwinhttp -lbcrypt -loleaut32
 if ($LASTEXITCODE -ne 0) { throw 'g++ failed' }
 Write-Host "Built $(Join-Path $out 'Taskwatch.exe')"
