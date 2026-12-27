@@ -1,0 +1,21 @@
+# Every test_*.cpp is one test program, so they can run at the same time (ctest -j).
+file(GLOB test_sources CONFIGURE_DEPENDS test_*.cpp)
+# A comma-decimal locale catches number parsing that depends on the user's settings.
+set(test_environment "QT_QPA_PLATFORM=offscreen;LC_ALL=de_DE.UTF-8")
+foreach(source ${test_sources})
+    get_filename_component(name ${source} NAME_WE)
+    add_executable(${name} ${source} fixture.h)
+    target_link_libraries(${name} PRIVATE twcore Qt6::Test)
+    if(TARGET twgui)
+        target_link_libraries(${name} PRIVATE twgui)
+    endif()
+    if(name STREQUAL test_pages)
+        # Each theme takes a while, so they are separate tests that run at the same time.
+        add_test(NAME ${name} COMMAND ${name} everyPageDraws:dark)
+        add_test(NAME ${name}_light COMMAND ${name} everyPageDraws:light)
+        set_tests_properties(${name}_light PROPERTIES ENVIRONMENT "${test_environment}" TIMEOUT 60)
+    else()
+        add_test(NAME ${name} COMMAND ${name})
+    endif()
+    set_tests_properties(${name} PROPERTIES ENVIRONMENT "${test_environment}" TIMEOUT 60)
+endforeach()

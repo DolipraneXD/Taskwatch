@@ -39,6 +39,33 @@ network usage and full process details.
 Every push is built by GitHub Actions; the `Taskwatch` artifact on each run is the exe. Pushing a
 tag such as `v1.4.0` also publishes it as a release.
 
+## Linux version
+
+The `linux/` folder holds a separate version for Linux, written with Qt 6. It has the same pages, except
+App history and Lighting. It needs GCC 13 or later, CMake, Ninja and Qt 6.4 or later (base and SVG).
+
+```bash
+cmake -S linux -B build/linux -G Ninja
+cmake --build build/linux
+ctest --test-dir build/linux -j4
+cmake --install build/linux --prefix ~/.local
+```
+
+Differences from Windows:
+
+- Services uses systemd, Users uses logind, and Crashes & events uses the systemd journal. The system asks
+  for your password when a change needs it.
+- Startup shows autostart programs and your own systemd services. A change applies to your account only.
+- Per-app network speed, the "signed by" check, window recording and the updater are Windows only.
+- Most systems let only root read the CPU's power. To let every user read it until the next restart:
+
+  ```bash
+  sudo chmod a+r /sys/class/powercap/intel-rapl:*/energy_uj
+  ```
+
+  Linux closed this to normal users because precise power readings can leak secrets from other programs
+  (CVE-2020-8694), so do this only on a PC you don't share.
+
 ## Installer and updates
 
 ```powershell

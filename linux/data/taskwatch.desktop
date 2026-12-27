@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Taskwatch
+GenericName=Task Manager
+Comment=See what the PC is doing and manage its programs
+Exec=taskwatch
+Icon=taskwatch
+Terminal=false
+Categories=System;Monitor;Qt;
+Keywords=task;process;cpu;memory;temperature;monitor;
