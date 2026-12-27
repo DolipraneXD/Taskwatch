@@ -11,6 +11,8 @@
 
 #include <QTest>
 
+#include <netinet/in.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 using namespace tw;
@@ -38,7 +40,19 @@ private slots:
         const auto v6 = ParseSocketTable("head\n0: 00000000000000000000000001000000:0050 0000000000000000FFFF00000101A8C0:0001 01 0:0 0:0 0 0 0 1 1\n", "TCPv6");
         QCOMPARE(v6[0].local, QString("::1"));
         QCOMPARE(v6[0].exposure, QString("Local network"));
-        QVERIFY(!ReadConnections({}).empty());
+        // A socket of this process must be found with its owner.
+        const int fd = socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in at{};
+        at.sin_family = AF_INET;
+        at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        socklen_t size = sizeof(at);
+        QVERIFY(bind(fd, reinterpret_cast<sockaddr*>(&at), size) == 0 && listen(fd, 1) == 0);
+        QVERIFY(getsockname(fd, reinterpret_cast<sockaddr*>(&at), &size) == 0);
+        const auto all = ReadConnections({});
+        close(fd);
+        const auto mine = std::find_if(all.begin(), all.end(), [&](const Connection& c) { return c.listening && c.localPort == ntohs(at.sin_port); });
+        QVERIFY(mine != all.end());
+        QCOMPARE(mine->pid, static_cast<int>(getpid()));
     }
     void unitWords() {
         QCOMPARE(StartupText("enabled"), QString("Automatic"));

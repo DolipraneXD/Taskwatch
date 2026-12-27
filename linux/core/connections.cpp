@@ -1,11 +1,13 @@
 #include "connections.h"
 
-#include <QFileInfo>
+#include <QFile>
 
+#include <algorithm>
 #include <arpa/inet.h>
 #include <array>
 #include <cstring>
 #include <map>
+#include <unistd.h>
 #include <unordered_map>
 
 namespace tw {
@@ -109,18 +111,26 @@ struct Owner {
     QString name;
 };
 
+// The text of a link as it is. (QFileInfo::readSymLink does the same, but only from Qt 6.6.)
+QByteArray LinkText(const QString& path) {
+    // Long enough for "socket:[number]"; other links may be cut off, because they aren't needed.
+    std::array<char, 64> text{};
+    const ssize_t n = readlink(QFile::encodeName(path).constData(), text.data(), text.size());
+    return n > 0 ? QByteArray(text.data(), n) : QByteArray();
+}
+
 // Maps each socket to its process by looking through every open file. Other users' files stay hidden.
 std::unordered_map<quint64, Owner> SocketOwners(const Roots& roots) {
-    static const QString prefix = QStringLiteral("socket:[");
+    static const QByteArray prefix = "socket:[";
     std::unordered_map<quint64, Owner> owners;
     for (const QString& pid : ListNames(roots.proc)) {
         if (!pid.at(0).isDigit()) continue;
         const QString dir = roots.proc + QLatin1Char('/') + pid;
         for (const QString& fd : ListNames(dir + QStringLiteral("/fd"))) {
             // The link's text is "socket:[12345]"; it names no real file.
-            const QString target = QFileInfo(dir + QStringLiteral("/fd/") + fd).readSymLink();
+            const QByteArray target = LinkText(dir + QStringLiteral("/fd/") + fd);
             if (!target.startsWith(prefix)) continue;
-            const quint64 inode = QStringView(target).mid(prefix.size()).chopped(1).toULongLong();
+            const quint64 inode = target.mid(prefix.size()).chopped(1).toULongLong();
             owners.emplace(inode, Owner{pid.toInt(), ReadText(dir + QStringLiteral("/comm"))});
         }
     }

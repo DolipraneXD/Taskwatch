@@ -24,7 +24,8 @@ jobs:
       - name: Build
         run: |
           cmake -S linux -B build/linux -G Ninja
-          cmake --build build/linux
+          # Goes on after an error, so one run shows all of them.
+          cmake --build build/linux -- -k 0
 
       - name: Test
         run: dbus-run-session -- ctest --test-dir build/linux -j4 --output-on-failure
