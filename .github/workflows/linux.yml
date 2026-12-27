@@ -1,0 +1,39 @@
+name: Linux
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Qt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build g++ qt6-base-dev qt6-svg-dev libgl-dev dbus locales
+          sudo locale-gen de_DE.UTF-8
+
+      - name: Build
+        run: |
+          cmake -S linux -B build/linux -G Ninja
+          cmake --build build/linux
+
+      - name: Test
+        run: dbus-run-session -- ctest --test-dir build/linux -j4 --output-on-failure
+
+      - name: Pack
+        run: DESTDIR="$PWD/build/package" cmake --install build/linux --prefix /usr
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Taskwatch-linux
+          path: build/package
+          if-no-files-found: error
